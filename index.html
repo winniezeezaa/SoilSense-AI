@@ -1,0 +1,2186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Agri Dashboard | Automated Soil Monitoring & Irrigation</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Thai"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            agri: {
+              50: '#f2f9f4',
+              100: '#dff2e5',
+              200: '#c0e4cc',
+              500: '#22a055',
+              600: '#16803d',
+              700: '#146632',
+              800: '#12512a',
+              900: '#0f4223',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: "Noto Sans Thai", Inter, system-ui, sans-serif;
+      background-color: #f3f6f4;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tab-active {
+      background-color: #16803d;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(22, 128, 61, 0.25);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+
+    /* ==================== MICRO-INTERACTIONS ==================== */
+    :root { --spring: cubic-bezier(.34, 1.56, .64, 1); --smooth: cubic-bezier(.22, .8, .3, 1); }
+    .num { font-variant-numeric: tabular-nums; }
+
+    /* 1. Tactile press & ripple */
+    body :is(button, .press) {
+      position: relative; overflow: hidden; touch-action: manipulation;
+      transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s, opacity .2s, scale .28s var(--spring);
+    }
+    body :is(button, .press):active { scale: .95; transition-duration: .2s, .2s, .2s, .2s, .2s, .08s; }
+    body :is(button, .press):focus-visible { outline: 2px solid #22a055; outline-offset: 2px; }
+    .ripple {
+      position: absolute; border-radius: 50%; background: currentColor; opacity: .28;
+      transform: scale(0); pointer-events: none; animation: ripple .6s ease-out forwards;
+    }
+    @keyframes ripple { to { transform: scale(1); opacity: 0; } }
+
+    /* 2. Active pump breathing */
+    .pulse-ring { animation: pulseRing 2.4s ease-out infinite; }
+    .pulse-ring + .pulse-ring { animation-delay: 1.2s; }
+    @keyframes pulseRing { from { transform: scale(1); opacity: .55; } to { transform: scale(1.45); opacity: 0; } }
+    body[data-pump="on"] #big-water-btn { animation: breathe 2.4s ease-in-out infinite; }
+    body[data-pump="on"] #big-water-icon { animation: dropBob 1.2s ease-in-out infinite; }
+    body[data-pump="on"] .pump-glow { animation: pumpGlow 2.4s ease-in-out infinite; }
+    body[data-pump="on"] #big-water-sub { color: #fff; }
+    @keyframes breathe {
+      0%, 100% { transform: scale(1); box-shadow: 0 8px 20px rgba(2, 132, 199, .35); }
+      50% { transform: scale(1.045); box-shadow: 0 10px 38px rgba(125, 211, 252, .85); }
+    }
+    @keyframes dropBob { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
+    @keyframes pumpGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, .45); } 50% { box-shadow: 0 0 0 7px rgba(14, 165, 233, 0); } }
+
+    /* 3. Toggle slide & elastic bounce */
+    body #ctrl-auto-switch { overflow: visible; }
+    #ctrl-auto-switch #ctrl-auto-knob { transition: transform .5s cubic-bezier(.3, 1.9, .5, 1), width .18s, margin .18s; }
+    #ctrl-auto-switch:active #ctrl-auto-knob { width: 1.6rem; }
+    #ctrl-auto-switch[aria-checked="true"]:active #ctrl-auto-knob { margin-left: -.35rem; }
+    #lang-thumb {
+      position: absolute; top: 2px; bottom: 2px; left: 2px; width: 2.1rem; border-radius: .6rem;
+      background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .15); transition: transform .45s cubic-bezier(.3, 1.7, .5, 1);
+    }
+    html[lang="en"] #lang-thumb { transform: translateX(100%); }
+
+    /* 4. Hold-to-confirm (JS drives --hold from 0 to 1) */
+    .hold { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .hold::before {
+      content: ""; position: absolute; inset: 0; background: currentColor; opacity: .3;
+      transform-origin: left; transform: scaleX(var(--hold, 0)); pointer-events: none;
+    }
+
+    /* 5. Skeleton loading (shimmer) */
+    .is-loading .sk, .is-loading #ai-recommendations-list > div {
+      color: transparent !important; border-color: transparent !important; border-radius: .5rem;
+      background: linear-gradient(100deg, #e8edf1 30%, #f8fafc 50%, #e8edf1 70%) 0 0 / 220% 100% !important;
+      animation: shimmer 1.2s linear infinite;
+    }
+    .is-loading .sk-dark { background: linear-gradient(100deg, rgba(255,255,255,.16) 30%, rgba(255,255,255,.38) 50%, rgba(255,255,255,.16) 70%) 0 0 / 220% 100% !important; }
+    .is-loading .sk *, .is-loading #ai-recommendations-list > div * { visibility: hidden; }
+    @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -100% 0; } }
+
+    /* 6. Number flash highlight (count-up is in JS) */
+    .flash { border-radius: .4rem; animation: flash .9s ease-out; }
+    @keyframes flash { 0% { background: #bae6fd; box-shadow: 0 0 0 5px #bae6fd; } 100% { background: transparent; box-shadow: 0 0 0 5px transparent; } }
+
+    /* 7. Live heartbeat dot */
+    .status-dot { position: relative; display: inline-block; animation: heartbeat 1.6s ease-in-out infinite; }
+    .status-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: beatRing 1.6s ease-out infinite; }
+    @keyframes heartbeat { 0%, 45%, 100% { transform: scale(1); } 12% { transform: scale(1.35); } 22% { transform: scale(1); } 32% { transform: scale(1.22); } }
+    @keyframes beatRing { 0%, 10% { transform: scale(1); opacity: .6; } 75%, 100% { transform: scale(3); opacity: 0; } }
+
+    /* 8. Toast slide-in with progress bar */
+    .toast { position: relative; overflow: hidden; cursor: pointer; animation: toastIn .45s var(--spring) both; }
+    .toast.out { animation: toastOut .25s ease-in forwards; }
+    .toast-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.65); transform-origin: left; animation: toastBar 3.4s linear forwards; }
+    .toast:hover .toast-bar { animation-play-state: paused; }
+    @keyframes toastIn { from { transform: translateX(115%); opacity: 0; } }
+    @keyframes toastOut { to { transform: translateX(115%); opacity: 0; } }
+    @keyframes toastBar { to { transform: scaleX(0); } }
+
+    /* 9. Staggered scroll reveal (classes are added, then removed, by JS) */
+    .reveal { opacity: 0; }
+    .reveal.in { animation: rise .55s var(--smooth) var(--delay, 0ms) both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+    /* 10. Card hover elevation */
+    .lift { transition: transform .28s var(--smooth), box-shadow .28s, border-color .28s; }
+    @media (hover: hover) {
+      .lift:hover { transform: translateY(-4px); box-shadow: 0 14px 28px -10px rgba(15, 66, 35, .22); border-color: #c0e4cc; }
+    }
+
+    /* 11. Smooth bar & marker sliding */
+    #bar-moisture, #bar-temp { position: relative; overflow: hidden; transition: width .8s var(--smooth), background-color .4s; }
+    body[data-pump="on"] #bar-moisture::after {
+      content: ""; position: absolute; inset: 0; animation: sheen 1.3s linear infinite;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent);
+    }
+    @keyframes sheen { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+    #marker-ph {
+      position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+      background: #0f172a; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(15, 23, 42, .45); transition: left .8s var(--spring);
+    }
+
+    /* 12. Interactive flow pulse */
+    .flow { --c: #16803d; }
+    .flow[data-flow="1"] { --c: #0284c7; }
+    .flow-node { padding: .55rem .8rem; border-radius: .75rem; background: #fff; border: 1px solid color-mix(in srgb, var(--c) 30%, white); color: #1e293b; box-shadow: 0 1px 2px rgba(15,23,42,.06); }
+    .flow-node:hover { border-color: var(--c); }
+    .flow-node[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: #fff; }
+    .flow-link { position: relative; flex: none; width: 34px; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--c) 35%, white); }
+    .flow-link::after { content: ""; position: absolute; right: 0; top: -3px; width: 6px; height: 6px; border: solid var(--c); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+    .flow-dot { position: absolute; top: -3px; left: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); opacity: 0; animation: flowMove 2.4s linear calc(var(--i) * .35s) infinite; }
+    @keyframes flowMove { 0% { transform: translateX(0); opacity: 0; } 5% { opacity: 1; } 20% { opacity: 1; } 25%, 100% { transform: translateX(26px); opacity: 0; } }
+    .flow[data-flow="1"] .flow-dot { animation-play-state: paused; visibility: hidden; }
+    body:is([data-pump="on"], [data-fert="on"]) .flow[data-flow="1"] .flow-dot { animation-play-state: running; visibility: visible; }
+    @media (max-width: 639px) { .flow-link { rotate: 90deg; margin: 16px 0 16px 24px; } }
+
+    /* 13. Glow on warning (the shake itself is in JS) */
+    .glow-warn { border-color: #fbbf24 !important; box-shadow: 0 0 0 3px rgba(251, 191, 36, .22); }
+    .glow-bad { border-color: #f87171 !important; animation: glowBad 1.8s ease-in-out infinite; }
+    @keyframes glowBad { 0%, 100% { box-shadow: 0 0 0 2px rgba(239, 68, 68, .22); } 50% { box-shadow: 0 0 0 5px rgba(239, 68, 68, .16), 0 0 26px rgba(239, 68, 68, .38); } }
+    #safety-modal.flex { animation: fadeIn .2s ease-out; }
+    #safety-modal.flex > div { animation: modalPop .4s var(--spring); }
+    @keyframes fadeIn { from { opacity: 0; } }
+    @keyframes modalPop { from { transform: scale(.88) translateY(14px); } }
+
+    /* 14. Empty state animation */
+    .empty { animation: rise .5s var(--smooth) both; }
+    .empty .plant { transform-origin: 32px 48px; animation: sway 3.2s ease-in-out infinite; }
+    .empty .leaf { transform-box: fill-box; animation: leafGrow .8s var(--spring) .15s both; }
+    .empty .leaf-l { transform-origin: 100% 100%; } .empty .leaf-r { transform-origin: 0 100%; }
+    @keyframes sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+    @keyframes leafGrow { from { transform: scale(0); } }
+    .log-new { animation: logIn .45s var(--smooth); }
+    @keyframes logIn { from { opacity: 0; transform: translateX(-14px); background: #dff2e5; } }
+
+    /* 15. Sticky mini-status bar */
+    #mini-bar { transform: translateY(-110%); visibility: hidden; transition: transform .35s var(--smooth), visibility 0s .35s; }
+    #mini-bar.show { transform: none; visibility: visible; transition: transform .35s var(--smooth), visibility 0s; }
+    #mini-bar [data-tone]::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: #22a055; transition: background-color .3s; }
+    #mini-bar [data-tone="warn"]::before { background: #f59e0b; }
+    #mini-bar [data-tone="bad"]::before { background: #ef4444; }
+    #mini-bar [data-tone="info"]::before { background: #0ea5e9; }
+    #mini-bar [data-tone="neutral"]::before { background: #94a3b8; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *:not(.toast-bar), *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .lift:hover { transform: none; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col is-loading">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-20 md:bottom-6 right-4 z-50 flex flex-col gap-2 max-w-xs sm:max-w-sm pointer-events-none" role="status" aria-live="polite"></div>
+
+  <!-- Safety Warning Modal -->
+  <div id="safety-modal" role="alertdialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-message" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+      <div class="flex items-start gap-3">
+        <div class="p-2.5 rounded-xl bg-amber-100 text-amber-700 shrink-0">
+          <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h3 id="modal-title" class="text-lg font-bold text-slate-900">AI Safety Alert</h3>
+          <p id="modal-message" class="mt-2 text-sm text-slate-600 leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="mt-6 flex justify-end gap-2">
+        <button id="modal-cancel-btn" data-i18n="modalCancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Cancel</button>
+        <button id="modal-confirm-btn" data-i18n="modalConfirm" class="hold px-4 py-2 rounded-xl text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 transition">Proceed Anyway</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-agri-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="sprout" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">Smart Agri Control</h1>
+          <p class="text-[11px] text-slate-500 truncate hidden lg:block">RS485 Soil Sensor + ESP32 + AI Dashboard</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="hidden md:flex items-center gap-1 bg-slate-100 p-1 rounded-xl" aria-label="Main navigation">
+        <button data-tab="dashboard" class="nav-btn tab-active px-3 py-1.5 rounded-lg text-xs lg:text-sm font-medium transition flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i> <span data-i18n="navDashboard">Dashboard</span>
+        </button>
+        <button data-tab="control" class="nav-btn px-3 py-1.5 rounded-lg text-xs lg:text-sm font-medium text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="droplets" class="w-4 h-4"></i> <span data-i18n="navControl">Water & Fertilizer</span>
+        </button>
+        <button data-tab="guide" class="nav-btn px-3 py-1.5 rounded-lg text-xs lg:text-sm font-medium text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="brain-circuit" class="w-4 h-4"></i> <span data-i18n="navGuide">AI & Soil Guide</span>
+        </button>
+        <button data-tab="system" class="nav-btn px-3 py-1.5 rounded-lg text-xs lg:text-sm font-medium text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="cpu" class="w-4 h-4"></i> <span data-i18n="navSystem">Hardware & Flow</span>
+        </button>
+      </nav>
+
+      <!-- Language Switch + Status + Quick Water -->
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Language Switcher -->
+        <div class="relative flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200" role="group" aria-label="Language switch">
+          <span id="lang-thumb"></span>
+          <button id="lang-btn-th" class="lang-btn w-[2.1rem] py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-600">TH</button>
+          <button id="lang-btn-en" class="lang-btn w-[2.1rem] py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-agri-700">EN</button>
+        </div>
+
+        <div class="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-agri-50 border border-agri-200 text-agri-800 text-xs font-medium">
+          <span class="w-2 h-2 rounded-full bg-agri-500 status-dot"></span>
+          <span data-i18n="demoBadge">Demo Mode</span>
+        </div>
+
+        <button id="header-water-btn" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-sm whitespace-nowrap">
+          <i data-lucide="waves" class="w-4 h-4"></i>
+          <span id="header-water-label">Water</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Sticky Mini-Status Bar -->
+  <div id="mini-bar" class="fixed top-16 inset-x-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between sm:justify-start gap-2 sm:gap-6 text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap overflow-x-auto num">
+      <span id="mini-moisture" data-tone="ok"></span>
+      <span id="mini-ph" data-tone="ok"></span>
+      <span id="mini-ec" data-tone="ok"></span>
+      <span id="mini-temp" data-tone="ok"></span>
+      <span id="mini-pump" data-tone="neutral" class="sm:ml-auto"></span>
+    </div>
+  </div>
+
+  <!-- Demo Disclaimer Strip -->
+  <div class="bg-agri-900 text-agri-50 text-xs px-4 py-1.5">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="status-dot w-2 h-2 rounded-full bg-emerald-400 shrink-0 mx-1"></span>
+        <span><span data-i18n="demoStripText">Showing simulated sensor data for testing (not connected to a live ESP32/private server)</span> • <span data-i18n="lastUpdatedLabel">Last updated</span>: <span id="last-updated-time" class="font-medium">--:--:--</span></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <label for="scenario-select" class="text-agri-200 hidden sm:inline" data-i18n="simulateLabel">Simulate Soil:</label>
+        <select id="scenario-select" class="bg-agri-800 text-white border border-agri-700 rounded-lg px-2 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-agri-200">
+          <option value="optimal">Optimal Conditions</option>
+          <option value="dry">Dry Soil (&lt;30%)</option>
+          <option value="acidic">Acidic Soil (pH &lt;5.5)</option>
+          <option value="saline">Fertilizer Burn / High EC (&gt;2.0)</option>
+          <option value="alkaline">Alkaline Soil (pH &gt;7.5)</option>
+          <option value="wet">Waterlogged Soil (&gt;80%)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 md:pb-8">
+
+    <!-- ==================== TAB 1: DASHBOARD ==================== -->
+    <section id="tab-dashboard" class="tab-panel space-y-5">
+
+      <!-- Quick Control & Hero Card -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div id="hero-card" class="lg:col-span-2 bg-gradient-to-br from-agri-700 via-agri-600 to-emerald-700 rounded-2xl p-5 sm:p-6 text-white shadow-sm relative overflow-hidden">
+          <div class="absolute -right-10 -bottom-10 w-44 h-44 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+          <div class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div class="space-y-2 max-w-lg">
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-xs font-medium backdrop-blur-sm">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span id="hero-status-pill" class="sk sk-dark">Soil Status: Optimal for Growth</span>
+              </div>
+              <h2 class="text-xl sm:text-2xl font-bold leading-snug sk sk-dark" id="hero-headline">ESP32 Test Plot Ready</h2>
+              <p class="text-sm text-emerald-50/90 leading-relaxed sk sk-dark" id="hero-ai-brief"></p>
+              <div class="pt-1 flex flex-wrap items-center gap-3 text-xs text-emerald-100">
+                <span class="flex items-center gap-1"><i data-lucide="thermometer" class="w-3.5 h-3.5"></i> <span data-i18n="heroTempLabel">Soil Temp</span>: <strong id="hero-temp" class="text-white">27.4°C</strong></span>
+                <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5"></i> <span data-i18n="heroRuntimeLabel">Pump Runtime</span>: <strong id="hero-pump-timer" class="num text-white">00:00</strong></span>
+                <span class="flex items-center gap-1"><i data-lucide="sliders" class="w-3.5 h-3.5"></i> <span data-i18n="heroModeTitle">Mode</span>: <strong id="hero-mode-label" class="text-white">Auto</strong></span>
+              </div>
+            </div>
+
+            <!-- Big Tap Button -->
+            <div class="flex flex-row sm:flex-col items-center gap-3 shrink-0">
+              <div class="relative">
+                <div id="pump-pulse" class="hidden absolute inset-0 pointer-events-none">
+                  <div class="absolute inset-0 rounded-full bg-sky-300 pulse-ring"></div>
+                  <div class="absolute inset-0 rounded-full bg-sky-300 pulse-ring"></div>
+                </div>
+                <button id="big-water-btn" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white text-agri-800 hover:bg-sky-50 shadow-lg flex flex-col items-center justify-center gap-1 border-4 border-emerald-200/70">
+                  <i id="big-water-icon" data-lucide="droplet" class="w-8 h-8 text-sky-600"></i>
+                  <span id="big-water-text" class="text-sm font-bold leading-tight text-center">Start Water</span>
+                  <span id="big-water-sub" class="text-[10px] text-slate-500">12V DC Pump</span>
+                </button>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-1.5">
+                <button id="quick-auto-toggle" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-medium transition border border-white/20 flex items-center gap-1.5">
+                  <i data-lucide="bot" class="w-3.5 h-3.5"></i>
+                  <span id="quick-auto-text">Auto: ON</span>
+                </button>
+                <button id="emergency-stop-btn" class="px-3 py-1.5 rounded-xl bg-red-600/90 hover:bg-red-700 text-xs font-semibold transition border border-red-400/50 flex items-center gap-1">
+                  <i data-lucide="octagon-alert" class="w-3.5 h-3.5"></i> <span data-i18n="stopAll">Stop All</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hardware Live Status Summary -->
+        <div class="lift bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between gap-4">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="activity" class="w-4 h-4 text-agri-600"></i> <span data-i18n="hwStatusTitle">Hardware Status</span>
+            </h3>
+            <div class="mt-3 space-y-2.5 text-sm">
+              <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+                <span class="text-slate-600 flex items-center gap-2"><i data-lucide="waves" class="w-4 h-4 text-sky-500"></i> <span data-i18n="hwPumpRow">12V DC Pump (MOSFET)</span></span>
+                <span id="stat-pump" class="pump-glow px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">OFF</span>
+              </div>
+              <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+                <span class="text-slate-600 flex items-center gap-2"><i data-lucide="git-commit-horizontal" class="w-4 h-4 text-indigo-500"></i> Solenoid Valve</span>
+                <span id="stat-valve" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">OFF</span>
+              </div>
+              <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+                <span class="text-slate-600 flex items-center gap-2"><i data-lucide="flask-conical" class="w-4 h-4 text-amber-500"></i> <span data-i18n="hwFertRow">Fertilizer Tank (Relay)</span></span>
+                <span id="stat-fert" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">OFF</span>
+              </div>
+              <div class="flex items-center justify-between py-1.5">
+                <span class="text-slate-600 flex items-center gap-2"><i data-lucide="radio" class="w-4 h-4 text-agri-600"></i> RS485 → TTL → ESP32</span>
+                <span class="flex items-center gap-2"><span class="status-dot w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span id="stat-link" data-i18n="hwLinkOk" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">Simulated OK</span></span>
+              </div>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button id="export-json-btn" class="flex-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition flex items-center justify-center gap-1.5">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> <span data-i18n="exportJson">Export JSON</span>
+            </button>
+            <label class="press flex-1 px-3 py-2 rounded-xl bg-agri-50 hover:bg-agri-100 text-agri-800 border border-agri-200 text-xs font-medium transition flex items-center justify-center gap-1.5 cursor-pointer">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> <span data-i18n="importJson">Import JSON</span>
+              <input id="import-json-input" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary KPI Cards (Moisture, pH, EC, Temp) -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="lift bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs sm:text-sm font-medium text-slate-500" data-i18n="kpiMoisture">Soil Moisture</span>
+            <div class="p-2 rounded-xl bg-sky-50 text-sky-600"><i data-lucide="droplets" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 flex items-baseline gap-1">
+            <span id="val-moisture" class="sk num text-2xl sm:text-3xl font-bold text-slate-900">54</span>
+            <span class="text-sm text-slate-500 font-medium">%</span>
+          </div>
+          <div class="mt-2 w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div id="bar-moisture" class="h-full bg-sky-500 rounded-full" style="width: 54%"></div>
+          </div>
+          <div class="mt-2 flex items-center justify-between gap-1">
+            <span id="badge-moisture" class="sk text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Optimal</span>
+            <span class="text-[11px] text-slate-400" data-i18n="rangeMoisture">Target 40–70%</span>
+          </div>
+        </div>
+
+        <div class="lift bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs sm:text-sm font-medium text-slate-500" data-i18n="kpiPh">Soil pH</span>
+            <div class="p-2 rounded-xl bg-purple-50 text-purple-600"><i data-lucide="test-tube-2" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 flex items-baseline gap-1">
+            <span id="val-ph" class="sk num text-2xl sm:text-3xl font-bold text-slate-900">6.2</span>
+            <span class="text-xs text-slate-400 font-medium">/ 14</span>
+          </div>
+          <div class="mt-2 w-full h-2 rounded-full bg-gradient-to-r from-red-400 via-emerald-400 to-blue-500 relative">
+            <div id="marker-ph" style="left: 44%"></div>
+          </div>
+          <div class="mt-2 flex items-center justify-between gap-1">
+            <span id="badge-ph" class="sk text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Ideal</span>
+            <span class="text-[11px] text-slate-400" data-i18n="rangePh">Ideal 5.5–6.8</span>
+          </div>
+        </div>
+
+        <div class="lift bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs sm:text-sm font-medium text-slate-500" data-i18n="kpiEc">EC (Salinity)</span>
+            <div class="p-2 rounded-xl bg-amber-50 text-amber-600"><i data-lucide="zap" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 flex items-baseline gap-1">
+            <span id="val-ec" class="sk num text-2xl sm:text-3xl font-bold text-slate-900">0.82</span>
+            <span class="text-xs text-slate-500 font-medium">mS/cm</span>
+          </div>
+          <p class="mt-0.5 text-[11px] text-slate-400"><span data-i18n="equalsLabel">Equals</span> <span id="val-ec-us" class="sk num">820</span> µS/cm</p>
+          <div class="mt-1.5 flex items-center justify-between gap-1">
+            <span id="badge-ec" class="sk text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Optimal</span>
+            <span class="text-[11px] text-slate-400">0.4–1.2</span>
+          </div>
+        </div>
+
+        <div class="lift bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs sm:text-sm font-medium text-slate-500" data-i18n="kpiTemp">Soil Temperature</span>
+            <div class="p-2 rounded-xl bg-orange-50 text-orange-600"><i data-lucide="thermometer" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 flex items-baseline gap-1">
+            <span id="val-temp" class="sk num text-2xl sm:text-3xl font-bold text-slate-900">27.4</span>
+            <span class="text-sm text-slate-500 font-medium">°C</span>
+          </div>
+          <div class="mt-2 w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div id="bar-temp" class="h-full bg-orange-400 rounded-full" style="width: 55%"></div>
+          </div>
+          <div class="mt-2 flex items-center justify-between gap-1">
+            <span id="badge-temp" class="sk text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Normal</span>
+            <span class="text-[11px] text-slate-400">RS485 Sensor</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- NPK Summary Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div class="lift bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-500" data-i18n="npkNTitle">Nitrogen (N) • Leaf & Stem Growth</p>
+            <p class="mt-1 text-xl font-bold text-slate-900"><span id="val-n" class="sk num">36</span> <span class="text-xs font-normal text-slate-500">ppm (mg/kg)</span></p>
+            <p class="text-[11px] text-slate-400 mt-0.5" data-i18n="npkNRange">Standard range: 20–50 ppm</p>
+          </div>
+          <span id="badge-n" class="sk px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 shrink-0">Optimal</span>
+        </div>
+        <div class="lift bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-500" data-i18n="npkPTitle">Phosphorus (P) • Root & Flower Development</p>
+            <p class="mt-1 text-xl font-bold text-slate-900"><span id="val-p" class="sk num">24</span> <span class="text-xs font-normal text-slate-500">ppm (mg/kg)</span></p>
+            <p class="text-[11px] text-slate-400 mt-0.5" data-i18n="npkPRange">Standard range: 15–30 ppm</p>
+          </div>
+          <span id="badge-p" class="sk px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 shrink-0">Optimal</span>
+        </div>
+        <div class="lift bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-500" data-i18n="npkKTitle">Potassium (K) • Crop Quality & Resilience</p>
+            <p class="mt-1 text-xl font-bold text-slate-900"><span id="val-k" class="sk num">118</span> <span class="text-xs font-normal text-slate-500">ppm (mg/kg)</span></p>
+            <p class="text-[11px] text-slate-400 mt-0.5" data-i18n="npkKRange">Standard range: 80–150 ppm</p>
+          </div>
+          <span id="badge-k" class="sk px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 shrink-0">Optimal</span>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="lift bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800" data-i18n="chart1Title">Soil Moisture (%) & Temperature (°C) Trend</h3>
+              <p class="text-xs text-slate-500" data-i18n="chart1Sub">Updates dynamically with sensor & pump activity</p>
+            </div>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600" data-i18n="chart1Badge">24h Sim</span>
+          </div>
+          <div class="relative h-64 sk">
+            <canvas id="moistureChart"></canvas>
+          </div>
+        </div>
+
+        <div class="lift bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800" data-i18n="chart2Title">NPK Levels vs. Standard Midpoint</h3>
+              <p class="text-xs text-slate-500" data-i18n="chart2Sub">Measured in mg/kg (1 mg/kg = 1 ppm)</p>
+            </div>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-agri-50 text-agri-700">N/P/K</span>
+          </div>
+          <div class="relative h-64 sk">
+            <canvas id="npkChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live AI Advice Card -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div class="flex items-center gap-2">
+            <div class="p-2 rounded-xl bg-agri-100 text-agri-700"><i data-lucide="brain-circuit" class="w-5 h-5"></i></div>
+            <div>
+              <h3 class="text-sm font-bold text-slate-900" data-i18n="aiCardTitle">Automated AI Soil Recommendations</h3>
+              <p class="text-xs text-slate-500" data-i18n="aiCardSub">Calculated directly from your project's pH, EC, NPK, and moisture thresholds</p>
+            </div>
+          </div>
+          <button data-goto="guide" class="goto-btn text-xs font-semibold text-agri-700 hover:underline flex items-center gap-1 self-start sm:self-auto">
+            <span data-i18n="viewGuideBtn">View Full Soil Guide</span> <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <div id="ai-recommendations-list" class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: CONTROL ==================== -->
+    <section id="tab-control" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 space-y-4">
+          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="toggle-right" class="w-5 h-5 text-agri-600"></i> <span data-i18n="ctrlPanelTitle">Device Control Panel (via ESP32)</span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-1" data-i18n="ctrlPanelSub">Manually toggle the water pump, solenoid valve, and liquid fertilizer tank with built-in AI safety interlocks for pH and EC.</p>
+
+            <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="lift rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/50">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <div class="p-2 rounded-xl bg-sky-100 text-sky-600"><i data-lucide="waves" class="w-5 h-5"></i></div>
+                    <span id="ctrl-badge-pump" class="pump-glow text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">OFF</span>
+                  </div>
+                  <h3 class="mt-3 text-sm font-bold text-slate-800" data-i18n="ctrlPumpName">12V DC Water Pump</h3>
+                  <p class="text-xs text-slate-500 mt-0.5" data-i18n="ctrlPumpSub">Driven via MOSFET Driver / Relay</p>
+                </div>
+                <button id="ctrl-toggle-pump" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition"><span id="ctrl-label-pump">Turn Pump ON</span></button>
+              </div>
+
+              <div class="lift rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/50">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <div class="p-2 rounded-xl bg-indigo-100 text-indigo-600"><i data-lucide="git-commit-horizontal" class="w-5 h-5"></i></div>
+                    <span id="ctrl-badge-valve" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">OFF</span>
+                  </div>
+                  <h3 class="mt-3 text-sm font-bold text-slate-800">Solenoid Valve</h3>
+                  <p class="text-xs text-slate-500 mt-0.5" data-i18n="ctrlValveSub">Main water pipe open/close valve</p>
+                </div>
+                <button id="ctrl-toggle-valve" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition"><span id="ctrl-label-valve">Open Valve</span></button>
+              </div>
+
+              <div class="lift rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/50">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <div class="p-2 rounded-xl bg-amber-100 text-amber-600"><i data-lucide="flask-conical" class="w-5 h-5"></i></div>
+                    <span id="ctrl-badge-fert" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">OFF</span>
+                  </div>
+                  <h3 class="mt-3 text-sm font-bold text-slate-800" data-i18n="ctrlFertName">Liquid Fertilizer Tank</h3>
+                  <p class="text-xs text-slate-500 mt-0.5" data-i18n="ctrlFertSub">Warns when pH &lt; 5.5 or EC &gt; 2.0</p>
+                </div>
+                <button id="ctrl-toggle-fert" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold transition"><span id="ctrl-label-fert">Start Dosing</span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base font-bold text-slate-900" data-i18n="autoTitle">Automated Irrigation (Auto Mode)</h3>
+                <p class="text-xs text-slate-500" data-i18n="autoSub">ESP32 automatically activates the pump and valve whenever soil moisture drops below your threshold.</p>
+              </div>
+              <button id="ctrl-auto-switch" class="relative inline-flex h-7 w-12 items-center rounded-full bg-agri-600 transition shrink-0" role="switch" aria-checked="true">
+                <span id="ctrl-auto-knob" class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition translate-x-6"></span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
+              <div>
+                <div class="flex justify-between text-xs font-medium text-slate-700 mb-1.5">
+                  <span data-i18n="threshLowLabel">Start watering when moisture drops below</span>
+                  <span class="text-sky-700 font-bold"><span id="thresh-low-val">30</span>%</span>
+                </div>
+                <input id="thresh-low-slider" type="range" min="15" max="45" value="30" class="w-full accent-sky-600" />
+                <p class="text-[11px] text-slate-400 mt-1" data-i18n="threshLowHint">Project default: 30% (dry soil)</p>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-medium text-slate-700 mb-1.5">
+                  <span data-i18n="threshHighLabel">Stop watering when moisture reaches</span>
+                  <span class="text-agri-700 font-bold"><span id="thresh-high-val">60</span>%</span>
+                </div>
+                <input id="thresh-high-slider" type="range" min="50" max="80" value="60" class="w-full accent-agri-600" />
+                <p class="text-[11px] text-slate-400 mt-1" data-i18n="threshHighHint">Optimal range: 40–70%</p>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-medium text-slate-700" data-i18n="timedLabel">Timed Manual Watering:</span>
+                <select id="manual-timer-select" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-agri-500">
+                  <option value="10">10 sec (test)</option>
+                  <option value="30">30 sec</option>
+                  <option value="60">1 min</option>
+                  <option value="300">5 min</option>
+                </select>
+                <button id="start-timed-water-btn" data-i18n="startTimerBtn" class="px-3 py-1.5 rounded-lg bg-agri-600 hover:bg-agri-700 text-white text-xs font-semibold transition">Start Timer</button>
+              </div>
+              <span id="timed-water-status" class="text-xs text-slate-500">No active timer</span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4 text-slate-600"></i> <span data-i18n="simSlidersTitle">Manual Sensor Simulation (Test AI Rules & Alerts)</span>
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+              <div>
+                <div class="flex justify-between mb-1"><span data-i18n="simLblMoisture">Moisture (%)</span><strong id="sim-lbl-moisture">54</strong></div>
+                <input id="sim-moisture" type="range" min="5" max="95" value="54" class="w-full accent-sky-600" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1"><span>pH (0–14)</span><strong id="sim-lbl-ph">6.2</strong></div>
+                <input id="sim-ph" type="range" min="3.5" max="9.5" step="0.1" value="6.2" class="w-full accent-purple-600" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1"><span>EC (mS/cm)</span><strong id="sim-lbl-ec">0.82</strong></div>
+                <input id="sim-ec" type="range" min="0.05" max="3.5" step="0.01" value="0.82" class="w-full accent-amber-600" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1"><span data-i18n="simLblN">N — Nitrogen (ppm)</span><strong id="sim-lbl-n">36</strong></div>
+                <input id="sim-n" type="range" min="0" max="100" value="36" class="w-full accent-emerald-600" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1"><span data-i18n="simLblP">P — Phosphorus (ppm)</span><strong id="sim-lbl-p">24</strong></div>
+                <input id="sim-p" type="range" min="0" max="80" value="24" class="w-full accent-emerald-600" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1"><span data-i18n="simLblK">K — Potassium (ppm)</span><strong id="sim-lbl-k">118</strong></div>
+                <input id="sim-k" type="range" min="0" max="220" value="118" class="w-full accent-emerald-600" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col max-h-[600px]">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="history" class="w-4 h-4 text-agri-600"></i> <span data-i18n="logTitle">Activity Log</span>
+            </h3>
+            <button id="clear-log-btn" data-i18n="clearLog" class="hold px-2 py-1 rounded-lg text-xs text-slate-500 hover:text-red-600 transition">Clear</button>
+          </div>
+          <div id="activity-log" class="mt-3 space-y-2 overflow-y-auto pr-1 text-xs flex-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: AI & GUIDE ==================== -->
+    <section id="tab-guide" class="tab-panel hidden space-y-5">
+      <div id="guide-content-wrapper" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm"></div>
+    </section>
+
+    <!-- ==================== TAB 4: SYSTEM & HARDWARE ==================== -->
+    <section id="tab-system" class="tab-panel hidden space-y-5">
+      <div id="system-flow-wrapper" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm"></div>
+
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2 mb-3">
+          <i data-lucide="list-checks" class="w-5 h-5 text-agri-600"></i> <span data-i18n="hwTableTitle">Complete Hardware List (13 Items)</span>
+        </h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs text-slate-500 uppercase bg-slate-50">
+                <th class="py-2.5 px-3 rounded-tl-xl">#</th>
+                <th class="py-2.5 px-3" data-i18n="thItem">Component</th>
+                <th class="py-2.5 px-3" data-i18n="thQty">Qty</th>
+                <th class="py-2.5 px-3 rounded-tr-xl" data-i18n="thRole">Primary Role</th>
+              </tr>
+            </thead>
+            <tbody id="hardware-table-body" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-30 px-2 py-1.5 flex items-center justify-around shadow-[0_-2px_10px_rgba(0,0,0,0.04)]" aria-label="Mobile navigation">
+    <button data-tab="dashboard" class="mob-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-agri-700 font-semibold text-[11px]">
+      <i data-lucide="layout-dashboard" class="w-5 h-5"></i> <span data-i18n="mobHome">Home</span>
+    </button>
+    <button data-tab="control" class="mob-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 font-medium text-[11px]">
+      <i data-lucide="droplets" class="w-5 h-5"></i> <span data-i18n="mobControl">Control</span>
+    </button>
+    <button data-tab="guide" class="mob-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 font-medium text-[11px]">
+      <i data-lucide="brain-circuit" class="w-5 h-5"></i> <span data-i18n="mobGuide">Soil Guide</span>
+    </button>
+    <button data-tab="system" class="mob-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 font-medium text-[11px]">
+      <i data-lucide="cpu" class="w-5 h-5"></i> <span data-i18n="mobSystem">System</span>
+    </button>
+  </nav>
+
+  <script>
+    // ==================== I18N DICTIONARY ====================
+    const I18N = {
+      en: {
+        pageTitle: 'Smart Agri Dashboard | Automated Soil Monitoring & Irrigation',
+        navDashboard: 'Dashboard',
+        navControl: 'Water & Fertilizer',
+        navGuide: 'AI & Soil Guide',
+        navSystem: 'Hardware & Flow',
+        mobHome: 'Home',
+        mobControl: 'Control',
+        mobGuide: 'Soil Guide',
+        mobSystem: 'System',
+        demoBadge: 'Demo Mode',
+        demoStripText: 'Showing simulated sensor data for testing (not connected to a live ESP32/private server)',
+        lastUpdatedLabel: 'Last updated',
+        simulateLabel: 'Simulate Soil:',
+        scenarios: {
+          optimal: 'Optimal Conditions',
+          dry: 'Dry Soil (<30%)',
+          acidic: 'Acidic Soil (pH <5.5)',
+          saline: 'Fertilizer Burn / High EC (>2.0)',
+          alkaline: 'Alkaline Soil (pH >7.5)',
+          wet: 'Waterlogged Soil (>80%)'
+        },
+        timerOptions: ['10 sec (test)', '30 sec', '1 min', '5 min'],
+        heroTempLabel: 'Soil Temp',
+        heroRuntimeLabel: 'Pump Runtime',
+        heroModeTitle: 'Mode',
+        modeAuto: 'Auto',
+        modeManual: 'Manual',
+        autoOn: 'Auto: ON',
+        autoOff: 'Auto: OFF',
+        stopAll: 'Stop All',
+        headerWater: 'Water',
+        headerStop: 'Stop',
+        bigStart: 'Start Water',
+        bigStop: 'Stop Water',
+        bigSubIdle: '12V DC Pump',
+        bigSubRun: 'Running...',
+        hwStatusTitle: 'Hardware Status',
+        hwPumpRow: '12V DC Pump (MOSFET)',
+        hwFertRow: 'Fertilizer Tank (Relay)',
+        hwLinkOk: 'Simulated OK',
+        exportJson: 'Export JSON',
+        importJson: 'Import JSON',
+        kpiMoisture: 'Soil Moisture',
+        miniMoisture: 'Moisture',
+        miniPump: 'Pump',
+        rangeMoisture: 'Target 40–70%',
+        kpiPh: 'Soil pH',
+        rangePh: 'Ideal 5.5–6.8',
+        kpiEc: 'EC (Salinity)',
+        equalsLabel: 'Equals',
+        kpiTemp: 'Soil Temperature',
+        npkNTitle: 'Nitrogen (N) • Leaf & Stem Growth',
+        npkNRange: 'Standard range: 20–50 ppm',
+        npkPTitle: 'Phosphorus (P) • Root & Flower Development',
+        npkPRange: 'Standard range: 15–30 ppm',
+        npkKTitle: 'Potassium (K) • Crop Quality & Resilience',
+        npkKRange: 'Standard range: 80–150 ppm',
+        chart1Title: 'Soil Moisture (%) & Temperature (°C) Trend',
+        chart1Sub: 'Updates dynamically with sensor & pump activity',
+        chart1Badge: '24h Sim',
+        chart1DsMoisture: 'Soil Moisture (%)',
+        chart1DsTemp: 'Soil Temp (°C)',
+        chart1YMoisture: 'Moisture (%)',
+        chart2Title: 'NPK Levels vs. Standard Midpoint',
+        chart2Sub: 'Measured in mg/kg (1 mg/kg = 1 ppm)',
+        chart2DsCur: 'Current Value (ppm)',
+        chart2DsMid: 'Standard Midpoint',
+        aiCardTitle: 'Automated AI Soil Recommendations',
+        aiCardSub: "Calculated directly from your project's pH, EC, NPK, and moisture thresholds",
+        viewGuideBtn: 'View Full Soil Guide',
+        ctrlPanelTitle: 'Device Control Panel (via ESP32)',
+        ctrlPanelSub: 'Manually toggle the water pump, solenoid valve, and liquid fertilizer tank with built-in AI safety interlocks for pH and EC.',
+        ctrlPumpName: '12V DC Water Pump',
+        ctrlPumpSub: 'Driven via MOSFET Driver / Relay',
+        ctrlPumpOn: 'Turn Pump ON',
+        ctrlPumpOff: 'Turn Pump OFF',
+        ctrlValveSub: 'Main water pipe open/close valve',
+        ctrlValveOpen: 'Open Valve',
+        ctrlValveClose: 'Close Valve',
+        ctrlFertName: 'Liquid Fertilizer Tank',
+        ctrlFertSub: 'Warns when pH < 5.5 or EC > 2.0',
+        ctrlFertOn: 'Start Dosing',
+        ctrlFertOff: 'Stop Dosing',
+        autoTitle: 'Automated Irrigation (Auto Mode)',
+        autoSub: 'ESP32 automatically activates the pump and valve whenever soil moisture drops below your threshold.',
+        threshLowLabel: 'Start watering when moisture drops below',
+        threshLowHint: 'Project default: 30% (dry soil)',
+        threshHighLabel: 'Stop watering when moisture reaches',
+        threshHighHint: 'Optimal range: 40–70%',
+        timedLabel: 'Timed Manual Watering:',
+        startTimerBtn: 'Start Timer',
+        noActiveTimer: 'No active timer',
+        remainingTimer: 'Remaining',
+        simSlidersTitle: 'Manual Sensor Simulation (Test AI Rules & Alerts)',
+        simLblMoisture: 'Moisture (%)',
+        simLblN: 'N — Nitrogen (ppm)',
+        simLblP: 'P — Phosphorus (ppm)',
+        simLblK: 'K — Potassium (ppm)',
+        logTitle: 'Activity Log',
+        clearLog: 'Hold to clear',
+        noLogs: 'No activity recorded yet.',
+        noLogsHint: 'Water or feed the plot and it will show up here.',
+        hwTableTitle: 'Complete Hardware List (13 Items)',
+        thItem: 'Component',
+        thQty: 'Qty',
+        thRole: 'Primary Role',
+        modalCancel: 'Cancel',
+        modalConfirm: 'Hold to proceed anyway',
+        stOn: 'ON',
+        stOff: 'OFF',
+        stOpen: 'OPEN',
+        stRunning: 'RUNNING',
+        stDosing: 'DOSING',
+        bDry: 'Dry',
+        bWet: 'Too Wet',
+        bOptimal: 'Optimal',
+        bInRange: 'Optimal',
+        bAcidic: 'Acidic',
+        bAlkaline: 'Alkaline',
+        bIdeal: 'Ideal',
+        bLow: 'Low',
+        bHigh: 'High',
+        bEcHigh: 'Too High!',
+        bMonitor: 'Monitor',
+        bWarm: 'Warm',
+        bNormal: 'Normal',
+        heroRunPill: 'Irrigating Now...',
+        heroRunHead: '12V DC Water Pump Active',
+        heroRunBrief: (m, h) => `Moisture is rising (${m}%). In Auto Mode, the pump stops automatically at ${h}%.`,
+        heroCritPill: 'Alert: Soil Reading Out of Range',
+        heroCritEcHead: 'Fertilizer Burn Risk (High EC)',
+        heroCritPhHead: 'Acidic Soil Detected (pH < 5.5)',
+        heroCritEcBrief: 'Stop fertilizing and flush with clean water to remove excess salts. Do not apply lime.',
+        heroCritPhBrief: 'Apply lime or dolomite to raise pH toward 7, and avoid applying fertilizer at the same time.',
+        heroDryPill: 'Action Needed: Dry Soil',
+        heroDryHead: 'Moisture Below Set Threshold',
+        heroDryBrief: (m, l) => `Current moisture is ${m}%, below your ${l}% trigger. Tap to start watering now.`,
+        heroOkPill: 'Soil Status: Optimal for Growth',
+        heroOkHead: 'ESP32 Test Plot Ready',
+        heroOkBrief: 'Moisture, pH, and EC are all within ideal ranges. No additional watering or fertilizer dosing is needed right now.',
+        modalEcTitle: 'High EC Warning (> 2.0 mS/cm)',
+        modalEcMsg: 'Soil currently shows excess salts / fertilizer burn risk. Adding more fertilizer can burn roots and cause wilting. Do you still want to start dosing?',
+        modalPhTitle: 'Acidic Soil Warning (pH < 5.5)',
+        modalPhMsg: 'Soil pH is too low for efficient nutrient absorption. Also, do not apply fertilizer while treating soil with lime or dolomite. Do you still want to start dosing?',
+        hardware: [
+          { no: 1, name: 'Soil Sensor (RS485)', qty: '1 set', role: 'Measures soil moisture, pH, EC, NPK, and temperature' },
+          { no: 2, name: 'ESP32', qty: '1 board', role: 'Main microcontroller & Wi-Fi connectivity' },
+          { no: 3, name: 'RS485 to TTL Module', qty: '1–3 pcs', role: 'Converts RS485 sensor signals for ESP32 reading' },
+          { no: 4, name: 'Relay Module', qty: '1–3 pcs', role: 'Switches connected circuits ON/OFF' },
+          { no: 5, name: 'MOSFET Driver', qty: '1 pc', role: 'Drives the 12V DC water pump' },
+          { no: 6, name: '12V DC Water Pump', qty: '1 pc', role: 'Pumps irrigation water to the plot' },
+          { no: 7, name: 'USB Cable', qty: '1 pc', role: 'Connects ESP32 to the computer' },
+          { no: 8, name: 'Computer', qty: '1 unit', role: 'Receives data and runs processing scripts' },
+          { no: 9, name: 'AI API, AI & Cloud', qty: 'Service', role: 'Analyzes soil values and stores data online' },
+          { no: 10, name: 'Python Program', qty: 'Software', role: 'Reads sensor data and handles processing' },
+          { no: 11, name: 'Solenoid Valve', qty: '1 pc', role: 'Opens and closes the main water pipe' },
+          { no: 12, name: 'Liquid Fertilizer Tank', qty: '1 tank', role: 'Holds and doses liquid fertilizer when EC/NPK is low' },
+          { no: 13, name: 'Power Supply', qty: '1 unit', role: 'Supplies 12V and 5V power to the system' }
+        ],
+        guideHtml: `
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="book-open" class="w-5 h-5 text-agri-600"></i> Soil Analysis Guide & Project Standards
+          </h2>
+          <p class="text-xs text-slate-500 mt-1">Summarized from your 4-page smart agriculture project notes for quick reference alongside AI analysis.</p>
+          <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="lift rounded-2xl border border-slate-200 p-4 space-y-2.5 bg-slate-50/40">
+              <h3 class="text-sm font-bold text-purple-800 flex items-center gap-1.5"><i data-lucide="test-tube-2" class="w-4 h-4"></i> Soil pH (Acidity / Alkalinity, 0–14)</h3>
+              <p class="text-xs text-slate-600">Directly affects nutrient solubility and absorption. If pH is out of range, plants cannot absorb fertilizer effectively regardless of how much is applied.</p>
+              <ul class="text-xs space-y-1.5 text-slate-700">
+                <li class="p-2 rounded-lg bg-red-50 border border-red-100"><strong class="text-red-700">&lt; 5.5 (Acidic):</strong> Excess dissolved minerals can become toxic to roots. Apply agricultural lime or dolomite to raise pH toward 7.</li>
+                <li class="p-2 rounded-lg bg-emerald-50 border border-emerald-100"><strong class="text-emerald-700">5.5–6.8 (Optimal):</strong> Best range for nutrient uptake.</li>
+                <li class="p-2 rounded-lg bg-blue-50 border border-blue-100"><strong class="text-blue-700">&gt; 7.5 (Alkaline):</strong> Iron (Fe), zinc (Zn), and phosphorus become less available; leaves turn yellow.</li>
+              </ul>
+              <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1 text-slate-600">
+                <p><strong class="text-slate-800">• Lime:</strong> Adjusts pH only and supplies calcium (strengthens cell walls). Fast-acting and wears off quickly—avoid over-applying.</p>
+                <p><strong class="text-slate-800">• Dolomite:</strong> Adjusts pH and nourishes soil with both calcium and magnesium (core of chlorophyll for greener leaves and photosynthesis).</p>
+                <p class="text-amber-700 font-semibold">* Do not apply fertilizer at the same time as lime or dolomite.</p>
+              </div>
+            </div>
+            <div class="lift rounded-2xl border border-slate-200 p-4 space-y-2.5 bg-slate-50/40">
+              <h3 class="text-sm font-bold text-amber-800 flex items-center gap-1.5"><i data-lucide="zap" class="w-4 h-4"></i> EC (Electrical Conductivity)</h3>
+              <p class="text-xs text-slate-600">Units: µS/cm, mS/cm (1 mS/cm = 1,000 µS/cm). Measures dissolved mineral salts and fertilizer concentration in soil water.</p>
+              <ul class="text-xs space-y-1.5 text-slate-700">
+                <li class="p-2 rounded-lg bg-slate-100 border border-slate-200"><strong class="text-slate-800">&lt; 0.2 mS/cm:</strong> Low nutrients (dilute soil) — add fertilizer.</li>
+                <li class="p-2 rounded-lg bg-emerald-50 border border-emerald-100"><strong class="text-emerald-700">0.4–1.2 mS/cm:</strong> Optimal range.</li>
+                <li class="p-2 rounded-lg bg-red-50 border border-red-100"><strong class="text-red-700">&gt; 2.0 mS/cm:</strong> Excess fertilizer or saline soil — risk of root burn and dehydration (salt draws water from roots).</li>
+              </ul>
+              <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1 text-slate-600">
+                <p class="font-bold text-slate-800">Signs of Fertilizer Burn:</p>
+                <p>• Burnt/dry leaf tips and edges • Wilting despite moist soil • Dark brown, mushy roots • Curled or twisted leaves</p>
+                <p class="pt-1 font-bold text-emerald-700">Remedy:</p>
+                <p>Stop fertilizing, flush with clean water, skim off the topsoil (do not apply lime), and add organic matter or gypsum.</p>
+              </div>
+            </div>
+            <div class="lift rounded-2xl border border-slate-200 p-4 space-y-2.5 bg-slate-50/40">
+              <h3 class="text-sm font-bold text-agri-800 flex items-center gap-1.5"><i data-lucide="leaf" class="w-4 h-4"></i> NPK Primary Nutrients (1 mg/kg = 1 ppm)</h3>
+              <ul class="text-xs space-y-2 text-slate-700">
+                <li class="p-2.5 rounded-xl bg-white border border-slate-200"><strong class="text-agri-700">N — Nitrogen (20–50 ppm):</strong> Supports leaf and stem growth for fast, lush green foliage. Deficiency causes yellowing leaves.</li>
+                <li class="p-2.5 rounded-xl bg-white border border-slate-200"><strong class="text-agri-700">P — Phosphorus (15–30 ppm):</strong> Strengthens roots and promotes flowering and fruit setting.</li>
+                <li class="p-2.5 rounded-xl bg-white border border-slate-200"><strong class="text-agri-700">K — Potassium (80–150 ppm):</strong> Boosts crop quality, starch and sugar sweetness, plus disease and drought resistance.</li>
+              </ul>
+            </div>
+            <div class="lift rounded-2xl border border-slate-200 p-4 space-y-2.5 bg-slate-50/40">
+              <h3 class="text-sm font-bold text-sky-800 flex items-center gap-1.5"><i data-lucide="droplets" class="w-4 h-4"></i> Soil Moisture & Sensor Principle</h3>
+              <ul class="text-xs space-y-1.5 text-slate-700">
+                <li class="p-2 rounded-lg bg-amber-50 border border-amber-100"><strong class="text-amber-800">&lt; 30% (Dry):</strong> Water deficit — turn on pump.</li>
+                <li class="p-2 rounded-lg bg-emerald-50 border border-emerald-100"><strong class="text-emerald-700">40–70% (Moist):</strong> Optimal range for roots.</li>
+                <li class="p-2 rounded-lg bg-sky-50 border border-sky-100"><strong class="text-sky-800">&gt; 80% (Wet):</strong> Excess water — roots lack oxygen.</li>
+              </ul>
+              <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1 text-slate-600">
+                <p class="font-bold text-slate-800">How the Soil Sensor Works (Page 4):</p>
+                <p>Emits a weak electrical current or electromagnetic wave from its metal probes into the soil, then measures the returning signal changes to convert them into pH, EC, and NPK values.</p>
+                <p class="text-slate-500">Best time to measure: Morning or evening, either before or after watering.</p>
+              </div>
+            </div>
+          </div>
+        `,
+        flow: {
+          title: 'System Architecture (Data & Control Flow)',
+          sub: 'RS485 cannot send data directly to a computer port, so an RS485-to-TTL converter module is required to translate signals for the ESP32.',
+          lines: [
+            { title: '1. Soil Reading Pipeline (Sensor → Cloud)', hint: 'Tap a step to see what it does and send a pulse down the line.', nodes: [
+              ['Soil Sensor (RS485)', 'Measures soil moisture, pH, EC, NPK, and temperature.'],
+              ['RS485 to TTL', 'Converts the RS485 sensor signal into one the ESP32 can read.'],
+              ['ESP32', 'Main microcontroller: collects the readings and handles Wi-Fi.'],
+              ['Computer / Python', 'Reads the data from the board and processes it.'],
+              ['Cloud & Web Dashboard', 'Stores the readings online and shows them on this page.']
+            ] },
+            { title: '2. Irrigation & Dosing Pipeline (AI / Phone → Hardware)', hint: 'Tap a step for details. The dots run while the pump or fertilizer tank is on.', nodes: [
+              ['AI Analysis / Web Button', 'Decides when to water or dose, or takes your tap.'],
+              ['ESP32', 'Receives the command and drives the output pins.'],
+              ['Relay / MOSFET Driver', 'Switches the 12V circuits that the ESP32 cannot power itself.'],
+              ['12V DC Pump & Solenoid Valve', 'Opens the main pipe and pumps water to the plot.']
+            ] }
+          ]
+        }
+      },
+      th: {
+        pageTitle: 'Smart Agri Dashboard | ระบบตรวจวัดดินและรดน้ำอัตโนมัติ',
+        navDashboard: 'หน้าหลัก',
+        navControl: 'ควบคุมน้ำ & ปุ๋ย',
+        navGuide: 'AI & คู่มือดิน',
+        navSystem: 'อุปกรณ์ & ระบบ',
+        mobHome: 'หน้าหลัก',
+        mobControl: 'ควบคุม',
+        mobGuide: 'คู่มือดิน',
+        mobSystem: 'ระบบ',
+        demoBadge: 'โหมดจำลอง (Demo)',
+        demoStripText: 'แสดงข้อมูลจำลองเพื่อทดสอบหน้าจอ (ยังไม่ได้เชื่อมต่อบอร์ด ESP32/เซิร์ฟเวอร์ส่วนตัวจริง)',
+        lastUpdatedLabel: 'อัปเดตล่าสุด',
+        simulateLabel: 'จำลองสภาพดิน:',
+        scenarios: {
+          optimal: 'ปกติ (Optimal)',
+          dry: 'ดินแห้ง ขาดน้ำ (<30%)',
+          acidic: 'ดินเป็นกรด (pH <5.5)',
+          saline: 'ปุ๋ยเค็ม / EC สูง (>2.0)',
+          alkaline: 'ดินเป็นด่าง (pH >7.5)',
+          wet: 'ดินแฉะ (>80%)'
+        },
+        timerOptions: ['10 วินาที (ทดสอบ)', '30 วินาที', '1 นาที', '5 นาที'],
+        heroTempLabel: 'อุณหภูมิดิน',
+        heroRuntimeLabel: 'ปั๊มทำงานรอบนี้',
+        heroModeTitle: 'โหมด',
+        modeAuto: 'อัตโนมัติ (Auto)',
+        modeManual: 'แมนนวล (Manual)',
+        autoOn: 'Auto: เปิด',
+        autoOff: 'Auto: ปิด',
+        stopAll: 'หยุดหมด',
+        headerWater: 'รดน้ำ',
+        headerStop: 'หยุดน้ำ',
+        bigStart: 'เปิดรดน้ำ',
+        bigStop: 'หยุดรดน้ำ',
+        bigSubIdle: 'ปั๊ม DC 12V',
+        bigSubRun: 'กำลังทำงาน...',
+        hwStatusTitle: 'สถานะอุปกรณ์หลัก',
+        hwPumpRow: 'ปั๊มน้ำ DC 12V (MOSFET)',
+        hwFertRow: 'ถังปุ๋ยน้ำ (Relay)',
+        hwLinkOk: 'จำลองปกติ',
+        exportJson: 'ส่งออก JSON',
+        importJson: 'นำเข้า JSON',
+        kpiMoisture: 'ความชื้นดิน',
+        miniMoisture: 'ชื้น',
+        miniPump: 'ปั๊ม',
+        rangeMoisture: 'เกณฑ์ 40–70%',
+        kpiPh: 'ค่า pH ดิน',
+        rangePh: 'เกณฑ์ 5.5–6.8',
+        kpiEc: 'ค่า EC (เกลือแร่)',
+        equalsLabel: 'เท่ากับ',
+        kpiTemp: 'อุณหภูมิดิน',
+        npkNTitle: 'ไนโตรเจน (N) • บำรุงใบและลำต้น',
+        npkNRange: 'เกณฑ์มาตรฐาน: 20–50 ppm',
+        npkPTitle: 'ฟอสฟอรัส (P) • บำรุงรากและดอก',
+        npkPRange: 'เกณฑ์มาตรฐาน: 15–30 ppm',
+        npkKTitle: 'โพแทสเซียม (K) • คุณภาพผลผลิต',
+        npkKRange: 'เกณฑ์มาตรฐาน: 80–150 ppm',
+        chart1Title: 'แนวโน้มความชื้น (%) และอุณหภูมิดิน (°C)',
+        chart1Sub: 'อัปเดตตามการทำงานของเซนเซอร์และปั๊มน้ำ',
+        chart1Badge: 'จำลอง 24 ชม.',
+        chart1DsMoisture: 'ความชื้นดิน (%)',
+        chart1DsTemp: 'อุณหภูมิดิน (°C)',
+        chart1YMoisture: 'ความชื้น (%)',
+        chart2Title: 'เปรียบเทียบค่า NPK เทียบเกณฑ์มาตรฐาน',
+        chart2Sub: 'หน่วย mg/kg (1 mg/kg = 1 ppm)',
+        chart2DsCur: 'ค่าปัจจุบัน (ppm)',
+        chart2DsMid: 'ค่ากลางมาตรฐาน',
+        aiCardTitle: 'คำแนะนำจาก AI วิเคราะห์ค่าดินอัตโนมัติ',
+        aiCardSub: 'คำนวณจากเกณฑ์มาตรฐาน pH, EC, NPK และความชื้นดินในโครงงานของคุณ',
+        viewGuideBtn: 'ดูคู่มือดินทั้งหมด',
+        ctrlPanelTitle: 'แผงควบคุมอุปกรณ์ (ผ่าน ESP32)',
+        ctrlPanelSub: 'สั่งเปิด/ปิดปั๊มน้ำ วาล์ว และระบบจ่ายปุ๋ยน้ำ พร้อมระบบป้องกันเมื่อค่า pH หรือ EC ไม่เหมาะสม',
+        ctrlPumpName: 'ปั๊มน้ำ DC 12V',
+        ctrlPumpSub: 'ขับผ่าน MOSFET Driver / Relay',
+        ctrlPumpOn: 'เปิดปั๊มน้ำ',
+        ctrlPumpOff: 'ปิดปั๊มน้ำ',
+        ctrlValveSub: 'เปิด-ปิดท่อน้ำหลักอัตโนมัติ',
+        ctrlValveOpen: 'เปิดวาล์วน้ำ',
+        ctrlValveClose: 'ปิดวาล์วน้ำ',
+        ctrlFertName: 'ถังปุ๋ยน้ำ (จ่ายปุ๋ย)',
+        ctrlFertSub: 'มีระบบเตือนเมื่อ pH < 5.5 หรือ EC > 2.0',
+        ctrlFertOn: 'เปิดจ่ายปุ๋ย',
+        ctrlFertOff: 'ปิดจ่ายปุ๋ย',
+        autoTitle: 'ตั้งค่าระบบรดน้ำอัตโนมัติ (Auto Mode)',
+        autoSub: 'ESP32 จะเปิดปั๊มน้ำและวาล์วให้อัตโนมัติเมื่อดินแห้งต่ำกว่าเกณฑ์ที่ตั้งไว้',
+        threshLowLabel: 'เริ่มรดน้ำเมื่อความชื้นต่ำกว่า',
+        threshLowHint: 'ค่าแนะนำตามโครงงาน: 30% (ดินขาดน้ำ)',
+        threshHighLabel: 'หยุดรดน้ำเมื่อความชื้นถึง',
+        threshHighHint: 'ช่วงที่ดีที่สุด: 40–70%',
+        timedLabel: 'ตั้งเวลารดน้ำแมนนวล:',
+        startTimerBtn: 'เริ่มจับเวลา',
+        noActiveTimer: 'ไม่มีการตั้งเวลา',
+        remainingTimer: 'เหลือเวลา',
+        simSlidersTitle: 'ปรับค่าเซนเซอร์ด้วยตัวเอง (สำหรับทดสอบระบบ AI & แจ้งเตือน)',
+        simLblMoisture: 'ความชื้น (%)',
+        simLblN: 'N ไนโตรเจน (ppm)',
+        simLblP: 'P ฟอสฟอรัส (ppm)',
+        simLblK: 'K โพแทสเซียม (ppm)',
+        logTitle: 'ประวัติการทำงาน',
+        clearLog: 'กดค้างเพื่อล้าง',
+        noLogs: 'ยังไม่มีประวัติการทำงาน',
+        noLogsHint: 'ลองรดน้ำหรือจ่ายปุ๋ย แล้วรายการจะขึ้นที่นี่',
+        hwTableTitle: 'รายการอุปกรณ์ทั้งหมด (13 รายการ)',
+        thItem: 'อุปกรณ์',
+        thQty: 'จำนวน',
+        thRole: 'หน้าที่หลัก',
+        modalCancel: 'ยกเลิก',
+        modalConfirm: 'กดค้างเพื่อยืนยัน',
+        stOn: 'เปิด',
+        stOff: 'ปิด',
+        stOpen: 'เปิดอยู่',
+        stRunning: 'กำลังทำงาน',
+        stDosing: 'กำลังจ่ายปุ๋ย',
+        bDry: 'ดินแห้ง',
+        bWet: 'เปียกเกิน',
+        bOptimal: 'ชื้นพอดี',
+        bInRange: 'เหมาะสม',
+        bAcidic: 'เป็นกรด',
+        bAlkaline: 'เป็นด่าง',
+        bIdeal: 'ดีที่สุด',
+        bLow: 'ต่ำ',
+        bHigh: 'สูง',
+        bEcHigh: 'ปุ๋ยเค็ม!',
+        bMonitor: 'เฝ้าระวัง',
+        bWarm: 'ค่อนข้างร้อน',
+        bNormal: 'ปกติ',
+        heroRunPill: 'กำลังรดน้ำอยู่...',
+        heroRunHead: 'ปั๊มน้ำ DC 12V กำลังทำงาน',
+        heroRunBrief: (m, h) => `ความชื้นกำลังเพิ่มขึ้นมาที่ ${m}% ระบบจะหยุดอัตโนมัติเมื่อถึง ${h}% หากเปิดโหมด Auto`,
+        heroCritPill: 'แจ้งเตือน: พบค่าดินผิดปกติ',
+        heroCritEcHead: 'ระวังอาการปุ๋ยเค็ม (EC สูง)',
+        heroCritPhHead: 'ดินเป็นกรด (pH ต่ำกว่า 5.5)',
+        heroCritEcBrief: 'ควรหยุดใส่ปุ๋ยและรดน้ำสะอาดเพื่อล้างเกลือแร่ส่วนเกิน ไม่ควรใส่ปูนขาว',
+        heroCritPhBrief: 'ควรปรับปรุงดินด้วยปูนขาวหรือโดโลไมต์ และงดใส่ปุ๋ยในช่วงปรับสภาพดิน',
+        heroDryPill: 'แนะนำ: ควรรดน้ำแปลงปลูก',
+        heroDryHead: 'ดินแห้งต่ำกว่าเกณฑ์ที่ตั้งไว้',
+        heroDryBrief: (m, l) => `ความชื้นปัจจุบัน ${m}% ต่ำกว่า ${l}% กดปุ่มเปิดรดน้ำได้ทันที`,
+        heroOkPill: 'สถานะดิน: เหมาะสมต่อการเจริญเติบโต',
+        heroOkHead: 'แปลงทดสอบ ESP32 พร้อมทำงาน',
+        heroOkBrief: 'ความชื้น ค่า pH และค่า EC อยู่ในเกณฑ์ดี ไม่จำเป็นต้องเปิดปั๊มน้ำหรือเติมปุ๋ยเพิ่มเติมในขณะนี้',
+        modalEcTitle: 'เตือนค่า EC สูงเกินไป (> 2.0 mS/cm)',
+        modalEcMsg: 'ขณะนี้ดินมีภาวะปุ๋ยเค็มหรือเกลือแร่สูง การจ่ายปุ๋ยเพิ่มอาจทำให้รากไหม้และพืชเหี่ยวได้ คุณต้องการยืนยันเปิดจ่ายปุ๋ยต่อหรือไม่?',
+        modalPhTitle: 'เตือนดินเป็นกรด (pH < 5.5)',
+        modalPhMsg: 'ค่า pH ต่ำเกินไป พืชจะดูดซึมปุ๋ยได้ไม่ดี และหากกำลังใส่ปูนขาวหรือโดโลไมต์อยู่ ไม่ควรใส่ปุ๋ยพร้อมกัน คุณต้องการยืนยันเปิดจ่ายปุ๋ยต่อหรือไม่?',
+        hardware: [
+          { no: 1, name: 'Soil Sensor (RS485)', qty: '1 ชุด', role: 'วัดค่าดิน: ความชื้น, pH, EC, NPK, อุณหภูมิ' },
+          { no: 2, name: 'ESP32', qty: '1 วงจร', role: 'ควบคุมระบบหลักและเชื่อมต่อ Wi-Fi' },
+          { no: 3, name: 'RS485 to TTL', qty: '1–3 ตัว', role: 'แปลงสัญญาณจากเซนเซอร์ RS485 ให้ ESP32 อ่านได้' },
+          { no: 4, name: 'Relay Module', qty: '1–3 ตัว', role: 'ควบคุมวงจรเปิด/ปิดอุปกรณ์ไฟฟ้า' },
+          { no: 5, name: 'MOSFET Driver', qty: '1 อัน', role: 'ขับปั๊มน้ำ DC 12V' },
+          { no: 6, name: 'ปั๊มน้ำ DC 12V', qty: '1 ตัว', role: 'สูบน้ำรดแปลงปลูก' },
+          { no: 7, name: 'สาย USB', qty: '1 เส้น', role: 'เชื่อม ESP32 กับคอมพิวเตอร์' },
+          { no: 8, name: 'คอมพิวเตอร์', qty: '1 เครื่อง', role: 'รับข้อมูลและรันสคริปต์ประมวลผล' },
+          { no: 9, name: 'ระบบ AI API, AI และ Cloud', qty: 'ระบบ', role: 'วิเคราะห์ค่าดินและเก็บฐานข้อมูลออนไลน์' },
+          { no: 10, name: 'โปรแกรม Python', qty: 'ซอฟต์แวร์', role: 'อ่านข้อมูลจากบอร์ดและประมวลผล' },
+          { no: 11, name: 'Solenoid Valve', qty: '1 ตัว', role: 'เปิด-ปิดท่อน้ำอัตโนมัติ' },
+          { no: 12, name: 'ถังใส่ปุ๋ยน้ำ', qty: '1 ถัง', role: 'บรรจุและจ่ายปุ๋ยน้ำเมื่อค่า EC/NPK ต่ำ' },
+          { no: 13, name: 'Power Supply', qty: '1 ชุด', role: 'จ่ายไฟเลี้ยงระบบ 12V และ 5V' }
+        ],
+        guideHtml: `
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="book-open" class="w-5 h-5 text-agri-600"></i> คู่มือวิเคราะห์ค่าดิน & เกณฑ์มาตรฐานในโครงงาน
+          </h2>
+          <p class="text-xs text-slate-500 mt-1">สรุปจากเอกสารโครงงานช่วยการเกษตรทั้ง 4 หน้า เพื่อใช้อ้างอิงคู่กับการวิเคราะห์ของ AI</p>
+          <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="lift rounded-2xl border border-slate-200 p-4 space-y-2.5 bg-slate-50/40">
+              <h3 class="text-sm font-bold text-purple-800 flex items-center gap-1.5"><i data-lucide="test-tube-2" class="w-4 h-4"></i> ค่า pH (ความเป็นกรด-ด่าง 0–14)</h3>
+              <p class="text-xs text-slate-600">ส่งผลต่อการละลายและดูดซึมปุ๋ย ถ้า pH ไม่เหมาะสม ใส่ปุ๋ยมากแค่ไหนพืชก็ไม่ดูดซึม</p>
+              <ul class="text-xs space-y-1.5 text-slate-700">
+                <li class="p-2 rounded-lg bg-red-50 border border-red-100"><strong class="text-red-700">&lt; 5.5 (ดินเป็นกรด):</strong> แร่ธาตุบางชนิดละลายออกมามากอาจเป็นพิษต่อราก ควรใส่ปูนขาวหรือโดโลไมต์เพื่อปรับเข้าหา pH 7</li>
+                <li class="p-2 rounded-lg bg-emerald-50 border border-emerald-100"><strong class="text-emerald-700">5.5–6.8 (ดีที่สุด):</strong> พืชดูดธาตุอาหารได้ดีที่สุด</li>
+                <li class="p-2 rounded-lg bg-blue-50 border border-blue-100"><strong class="text-blue-700">&gt; 7.5 (ดินเป็นด่าง):</strong> ต้องการธาตุเหล็ก (Fe), สังกะสี (Zn), ฟอสฟอรัส ใบจะเหลือง</li>
+              </ul>
+              <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1 text-slate-600">
+                <p><strong class="text-slate-800">• ปูนขาว:</strong> ปรับแค่ pH มีแต่แคลเซียม (ช่วยให้เซลล์แข็งแรง) ออกฤทธิ์ไว หมดไว อย่าใส่มากเกินไป</p>
+                <p><strong class="text-slate-800">• โดโลไมต์ (Dolomite):</strong> ปรับทั้ง pH และบำรุง มีแคลเซียม + แมกนีเซียม (แกนกลางคลอโรฟิลล์ ช่วยใบเขียว สังเคราะห์แสงดี)</p>
+                <p class="text-amber-700 font-semibold">* ไม่ควรใส่ปุ๋ยพร้อมกับปูนขาวหรือโดโลไมต์</p>
+              </div>
+            </div>
+            <div class="lift rounded-2xl border border-slate-200 p-4 space-y-2.5 bg-slate-50/40">
+              <h3 class="text-sm font-bold text-amber-800 flex items-center gap-1.5"><i data-lucide="zap" class="w-4 h-4"></i> ค่า EC (การนำไฟฟ้า)</h3>
+              <p class="text-xs text-slate-600">หน่วย µS/cm, mS/cm (1 mS/cm = 1,000 µS/cm) ใช้วัดความเข้มข้นของเกลือแร่และปุ๋ยที่ละลายน้ำในดิน</p>
+              <ul class="text-xs space-y-1.5 text-slate-700">
+                <li class="p-2 rounded-lg bg-slate-100 border border-slate-200"><strong class="text-slate-800">&lt; 0.2 mS/cm:</strong> ดินจืด ปุ๋ยน้อย ควรเพิ่มปุ๋ย</li>
+                <li class="p-2 rounded-lg bg-emerald-50 border border-emerald-100"><strong class="text-emerald-700">0.4–1.2 mS/cm:</strong> เหมาะสม</li>
+                <li class="p-2 rounded-lg bg-red-50 border border-red-100"><strong class="text-red-700">&gt; 2.0 mS/cm:</strong> ปุ๋ยเข้มข้นเกินหรือดินเค็ม เสี่ยงรากไหม้ เกิดอาการปุ๋ยเค็ม</li>
+              </ul>
+              <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1 text-slate-600">
+                <p class="font-bold text-slate-800">วิธีสังเกตอาการปุ๋ยเค็ม:</p>
+                <p>• ปลายใบและขอบใบไหม้แห้ง • ต้นเหี่ยวทั้งที่ดินชุ่ม • รากสีน้ำตาลเข้มเปื่อย • ใบงอหรือม้วน</p>
+                <p class="pt-1 font-bold text-emerald-700">วิธีแก้:</p>
+                <p>หยุดใส่ปุ๋ย ใส่น้ำสะอาด ตัดหน้าดินออก (ไม่ใส่ปูนขาว) และใช้อินทรียวัตถุหรือยิปซัม</p>
+              </div>
+            </div>
+            <div class="lift rounded-2xl border border-slate-200 p-4 space-y-2.5 bg-slate-50/40">
+              <h3 class="text-sm font-bold text-agri-800 flex items-center gap-1.5"><i data-lucide="leaf" class="w-4 h-4"></i> ค่า NPK ธาตุอาหารหลัก (1 mg/kg = 1 ppm)</h3>
+              <ul class="text-xs space-y-2 text-slate-700">
+                <li class="p-2.5 rounded-xl bg-white border border-slate-200"><strong class="text-agri-700">N ไนโตรเจน (20–50 ppm):</strong> บำรุงใบและลำต้น ให้พืชโตไว ใบเขียว ถ้าขาดใบจะเหลือง</li>
+                <li class="p-2.5 rounded-xl bg-white border border-slate-200"><strong class="text-agri-700">P ฟอสฟอรัส (15–30 ppm):</strong> บำรุงราก เร่งการออกดอกและติดผล</li>
+                <li class="p-2.5 rounded-xl bg-white border border-slate-200"><strong class="text-agri-700">K โพแทสเซียม (80–150 ppm):</strong> เพิ่มคุณภาพผลผลิต สร้างแป้งและน้ำตาลให้หวาน ช่วยให้พืชทนโรคและภัยแล้ง</li>
+              </ul>
+            </div>
+            <div class="lift rounded-2xl border border-slate-200 p-4 space-y-2.5 bg-slate-50/40">
+              <h3 class="text-sm font-bold text-sky-800 flex items-center gap-1.5"><i data-lucide="droplets" class="w-4 h-4"></i> ความชื้นของดิน & หลักการทำงานเซนเซอร์</h3>
+              <ul class="text-xs space-y-1.5 text-slate-700">
+                <li class="p-2 rounded-lg bg-amber-50 border border-amber-100"><strong class="text-amber-800">&lt; 30% (แห้ง):</strong> ดินขาดน้ำ ควรเปิดปั๊มน้ำ</li>
+                <li class="p-2 rounded-lg bg-emerald-50 border border-emerald-100"><strong class="text-emerald-700">40–70% (ชื้นพอดี):</strong> ช่วงที่ดีที่สุด</li>
+                <li class="p-2 rounded-lg bg-sky-50 border border-sky-100"><strong class="text-sky-800">&gt; 80% (เปียก):</strong> น้ำมากเกินไป รากขาดอากาศหายใจ</li>
+              </ul>
+              <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1 text-slate-600">
+                <p class="font-bold text-slate-800">การทำงานของเครื่องวัดดิน (หน้า 4):</p>
+                <p>ปล่อยกระแสไฟฟ้าอ่อนๆ หรือคลื่นแม่เหล็กจากแท่งโลหะลงในดิน แล้ววัดการเปลี่ยนแปลงของสัญญาณที่สะท้อนหรือไหลผ่านกลับมา เพื่อแปลงค่าไฟฟ้าเป็นค่า pH, EC และ NPK</p>
+                <p class="text-slate-500">เวลาที่แนะนำ: ใช้ตอนเช้า หรือตอนเย็นหลังรดน้ำ (หรือยังไม่ได้รดก็ได้)</p>
+              </div>
+            </div>
+          </div>
+        `,
+        flow: {
+          title: 'แผนผังการทำงานของระบบ (Data & Control Flow)',
+          sub: 'สาเหตุที่ไม่ต่อ RS485 กับคอมพิวเตอร์โดยตรง เพราะไม่สามารถส่งข้อมูลให้คอมพิวเตอร์อ่านได้โดยตรง ต้องแปลงสัญญาณผ่าน RS485 to TTL ก่อน',
+          lines: [
+            { title: '1. เส้นทางอ่านข้อมูลดิน (Sensor → Cloud)', hint: 'แตะแต่ละขั้นเพื่อดูหน้าที่ และส่งสัญญาณวิ่งไปตามเส้นทาง', nodes: [
+              ['Soil Sensor (RS485)', 'วัดค่าดิน: ความชื้น, pH, EC, NPK และอุณหภูมิ'],
+              ['RS485 to TTL', 'แปลงสัญญาณจากเซนเซอร์ RS485 ให้ ESP32 อ่านได้'],
+              ['ESP32', 'บอร์ดควบคุมหลัก รวบรวมค่าที่วัดได้และเชื่อมต่อ Wi-Fi'],
+              ['Computer / Python', 'อ่านข้อมูลจากบอร์ดและประมวลผล'],
+              ['Cloud & เว็บแดชบอร์ด', 'เก็บข้อมูลออนไลน์และแสดงผลบนหน้าเว็บนี้']
+            ] },
+            { title: '2. เส้นทางสั่งรดน้ำและปุ๋ย (AI / มือถือ → อุปกรณ์)', hint: 'แตะแต่ละขั้นเพื่อดูรายละเอียด จุดจะวิ่งเมื่อปั๊มหรือถังปุ๋ยทำงาน', nodes: [
+              ['AI วิเคราะห์ / ปุ่มบนเว็บ', 'ตัดสินใจว่าควรรดน้ำหรือจ่ายปุ๋ย หรือรับคำสั่งจากปุ่มที่กด'],
+              ['ESP32', 'รับคำสั่งแล้วสั่งงานขาสัญญาณออก'],
+              ['Relay / MOSFET Driver', 'เปิด/ปิดวงจร 12V ที่ ESP32 จ่ายไฟเองไม่ได้'],
+              ['ปั๊มน้ำ DC 12V & Solenoid Valve', 'เปิดท่อน้ำหลักและสูบน้ำไปยังแปลงปลูก']
+            ] }
+          ]
+        }
+      }
+    };
+
+    // ==================== STATE ====================
+    let savedLang = 'en';
+    try {
+      const l = localStorage.getItem('smart_agri_lang');
+      if (l === 'th' || l === 'en') savedLang = l;
+    } catch (_) {}
+
+    const state = {
+      lang: savedLang,
+      activeTab: 'dashboard',
+      sensor: { moisture: 54, ph: 6.2, ec: 0.82, temp: 27.4, n: 36, p: 24, k: 118 },
+      devices: { pump: false, valve: false, fert: false },
+      autoMode: true,
+      thresholds: { low: 30, high: 60 },
+      pumpElapsedSec: 0,
+      timedRemainingSec: 0,
+      history: {
+        labels: ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00'],
+        moisture: [62, 58, 52, 46, 41, 49, 54],
+        temp: [23.5, 25.1, 28.4, 31.2, 32.0, 29.5, 27.4]
+      },
+      logs: []
+    };
+
+    const scenarios = {
+      optimal: { moisture: 54, ph: 6.2, ec: 0.82, temp: 27.4, n: 36, p: 24, k: 118 },
+      dry: { moisture: 22, ph: 6.3, ec: 0.95, temp: 31.8, n: 30, p: 21, k: 105 },
+      acidic: { moisture: 52, ph: 4.9, ec: 0.75, temp: 26.8, n: 26, p: 17, k: 92 },
+      saline: { moisture: 48, ph: 6.5, ec: 2.45, temp: 28.9, n: 65, p: 42, k: 175 },
+      alkaline: { moisture: 50, ph: 7.9, ec: 0.88, temp: 28.1, n: 29, p: 12, k: 110 },
+      wet: { moisture: 86, ph: 6.4, ec: 0.55, temp: 25.2, n: 32, p: 20, k: 98 }
+    };
+
+    let moistureChart = null;
+    let npkChart = null;
+    let tickInterval = null;
+    let pendingModalAction = null;
+    let newLog = false;
+
+    // ==================== MICRO-INTERACTION HELPERS ====================
+    const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const $ = (id) => document.getElementById(id);
+    const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Never leave the page stuck on the skeleton, even if a CDN script fails
+    setTimeout(() => document.body.classList.remove('is-loading'), 3000);
+
+    function isLoading() { return document.body.classList.contains('is-loading'); }
+
+    function showSkeleton(ms, done) {
+      document.body.classList.add('is-loading');
+      setTimeout(() => { document.body.classList.remove('is-loading'); done(); }, REDUCED ? 0 : ms);
+    }
+
+    // Count from the number on screen to the new one, then flash it
+    function setNumber(id, value, decimals = 0) {
+      const el = $(id);
+      const target = Number(value.toFixed(decimals));
+      if (isLoading()) { el.textContent = target.toFixed(decimals); return; }
+      if (el._target === target) return;
+      const first = el._target === undefined;
+      const from = first ? 0 : el._shown;
+      el._target = target;
+      cancelAnimationFrame(el._raf);
+      if (REDUCED || el.offsetParent === null) {
+        el._shown = target;
+        el.textContent = target.toFixed(decimals);
+        return;
+      }
+      const start = performance.now();
+      const duration = first ? 900 : 550;
+      const step = (now) => {
+        const k = Math.min(1, Math.max(0, (now - start) / duration));
+        el._shown = from + (target - from) * (1 - Math.pow(1 - k, 3));
+        el.textContent = el._shown.toFixed(decimals);
+        if (k < 1) el._raf = requestAnimationFrame(step);
+        else el._shown = target;
+      };
+      el._raf = requestAnimationFrame(step);
+      // At most one flash per 2.2 s, so a running pump does not strobe
+      if (!first && start - (el._flashAt || 0) > 2200) {
+        el._flashAt = start;
+        el.classList.remove('flash');
+        void el.offsetWidth;
+        el.classList.add('flash');
+      }
+    }
+
+    function shake(el) {
+      if (REDUCED || !el) return;
+      el.animate([0, -7, 7, -5, 5, -2, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 450, easing: 'ease-out' });
+    }
+
+    // Glow while a reading is out of range; shake once when it gets worse
+    const TONE_RANK = { warn: 1, bad: 2 };
+    function alertCard(badge, tone) {
+      const card = badge.closest('.lift');
+      if (!card || isLoading()) return;
+      const rank = TONE_RANK[tone] || 0;
+      if (rank > (card._rank || 0)) shake(card);
+      card._rank = rank;
+      card.classList.toggle('glow-warn', tone === 'warn');
+      card.classList.toggle('glow-bad', tone === 'bad');
+    }
+
+    function bindRipple() {
+      document.addEventListener('pointerdown', (e) => {
+        const btn = e.target.closest('button, .press');
+        if (!btn || btn.getAttribute('role') === 'switch' || REDUCED) return;
+        const r = btn.getBoundingClientRect();
+        const size = Math.hypot(r.width, r.height) * 2;
+        const dot = document.createElement('span');
+        dot.className = 'ripple';
+        dot.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - r.left - size / 2}px;top:${e.clientY - r.top - size / 2}px`;
+        dot.addEventListener('animationend', () => dot.remove());
+        btn.appendChild(dot);
+      });
+    }
+
+    // Works with mouse, touch and keyboard (hold Enter or Space)
+    function holdToConfirm(btn, ms, onConfirm) {
+      let raf = 0, start = 0, holding = false, keyAt = -Infinity;
+      const reset = () => { holding = false; cancelAnimationFrame(raf); btn.style.setProperty('--hold', 0); };
+      const begin = () => {
+        if (holding) return;
+        holding = true;
+        start = performance.now();
+        const step = (now) => {
+          if (!holding) return;
+          const k = Math.min(1, Math.max(0, (now - start) / ms));
+          btn.style.setProperty('--hold', k);
+          if (k >= 1) { reset(); onConfirm(); } else raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
+      };
+      const cancel = () => { if (holding) { reset(); shake(btn); } };
+      const isKey = (e) => e.key === 'Enter' || e.key === ' ';
+      btn.addEventListener('pointerdown', (e) => { if (e.button === 0) begin(); });
+      ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(n => btn.addEventListener(n, cancel));
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      btn.addEventListener('keydown', (e) => { if (isKey(e)) { e.preventDefault(); keyAt = performance.now(); if (!e.repeat) begin(); } });
+      btn.addEventListener('keyup', (e) => { if (isKey(e)) { e.preventDefault(); keyAt = performance.now(); cancel(); } });
+      // Screen readers send a bare click and cannot hold
+      btn.addEventListener('click', (e) => { if (e.detail === 0 && performance.now() - keyAt > 500) onConfirm(); });
+    }
+
+    const REVEAL_SELECTOR = '#tab-dashboard > .grid > div, #tab-dashboard > .bg-white, #tab-control .bg-white, #guide-content-wrapper .lift, #system-flow-wrapper .flow, #hardware-table-body tr';
+    let revealObserver = null;
+    function initReveal() {
+      if (REDUCED || !('IntersectionObserver' in window)) return;
+      revealObserver = new IntersectionObserver((entries) => {
+        entries.filter(e => e.isIntersecting).forEach((e, i) => {
+          const el = e.target;
+          revealObserver.unobserve(el);
+          el.style.setProperty('--delay', `${Math.min(i, 10) * 70}ms`);
+          el.classList.add('in');
+          el.addEventListener('animationend', function done(ev) {
+            if (ev.target !== el || ev.animationName !== 'rise') return;
+            el.classList.remove('reveal', 'in');
+            el.removeEventListener('animationend', done);
+          });
+        });
+      }, { threshold: 0.05 });
+      document.querySelectorAll(REVEAL_SELECTOR).forEach(el => { el.classList.add('reveal'); revealObserver.observe(el); });
+    }
+
+    function updateMiniBar() {
+      const show = state.activeTab === 'dashboard'
+        ? $('hero-card').getBoundingClientRect().bottom < 64
+        : window.scrollY > 120;
+      $('mini-bar').classList.toggle('show', show);
+    }
+
+    function renderFlow() {
+      const f = t().flow;
+      const box = ['bg-agri-50/70 border-agri-200', 'bg-sky-50/70 border-sky-200'];
+      $('system-flow-wrapper').innerHTML = `
+        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="workflow" class="w-5 h-5 text-agri-600"></i> ${f.title}</h2>
+        <p class="text-xs text-slate-500 mt-1">${f.sub}</p>
+        <div class="mt-4 space-y-4">${f.lines.map((line, li) => `
+          <div class="flow p-4 rounded-2xl border ${box[li]}" data-flow="${li}">
+            <p class="text-xs font-bold text-slate-800 mb-3">${line.title}</p>
+            <div class="flex flex-col items-start sm:flex-row sm:flex-wrap sm:items-center gap-2 text-xs font-semibold">${line.nodes.map((n, i) => `
+              ${i ? `<span class="flow-link" style="--i:${i - 1}"><span class="flow-dot"></span></span>` : ''}
+              <button type="button" class="flow-node" data-i="${i}" aria-pressed="false">${n[0]}</button>`).join('')}
+            </div>
+            <p class="flow-caption mt-3 text-xs text-slate-600" aria-live="polite">${line.hint}</p>
+          </div>`).join('')}
+        </div>`;
+    }
+
+    // Tap a step: explain it and send a pulse down the rest of the line
+    function onFlowClick(e) {
+      const node = e.target.closest('.flow-node');
+      if (!node) return;
+      const flow = node.closest('.flow');
+      const from = Number(node.dataset.i);
+      const nodes = [...flow.querySelectorAll('.flow-node')];
+      nodes.forEach(n => n.setAttribute('aria-pressed', String(n === node)));
+      flow.querySelector('.flow-caption').textContent = t().flow.lines[flow.dataset.flow].nodes[from][1];
+      if (REDUCED) return;
+      const color = getComputedStyle(flow).getPropertyValue('--c').trim();
+      nodes.slice(from).forEach((n, i) => n.animate([
+        { transform: 'scale(1)', boxShadow: `0 0 0 0 ${color}` },
+        { transform: 'scale(1.09)', boxShadow: `0 0 0 6px ${color}44`, offset: .4 },
+        { transform: 'scale(1)', boxShadow: `0 0 0 14px ${color}00` }
+      ], { duration: 560, delay: i * 240, easing: 'ease-out' }));
+    }
+
+
+    function t() { return I18N[state.lang]; }
+
+    function nowTimeStr() {
+      return new Date().toLocaleTimeString(state.lang === 'th' ? 'th-TH' : 'en-GB', { hour12: false });
+    }
+
+    function formatMMSS(sec) {
+      return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = $('toast-container');
+      const styles = { info: ['bg-slate-800', 'i'], success: ['bg-agri-700', '✓'], warning: ['bg-amber-700', '!'], danger: ['bg-red-600', '!'] };
+      const [bg, mark] = styles[type] || styles.info;
+      while (container.children.length >= 3) container.firstElementChild.remove();
+      const el = document.createElement('div');
+      el.className = `toast ${bg} text-white pl-3 pr-4 py-3 rounded-xl shadow-lg text-xs font-medium pointer-events-auto flex items-center gap-2.5`;
+      el.innerHTML = `<span class="w-5 h-5 rounded-full bg-white/20 grid place-items-center font-bold shrink-0" aria-hidden="true">${mark}</span><span></span><span class="toast-bar"></span>`;
+      el.children[1].textContent = msg;
+      const dismiss = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); };
+      // The progress bar is the timer: hovering pauses both
+      el.lastElementChild.addEventListener('animationend', dismiss);
+      el.addEventListener('click', dismiss);
+      container.appendChild(el);
+    }
+
+    function addLog(enMsg, thMsg, level = 'info') {
+      state.logs.unshift({ time: nowTimeStr(), en: enMsg, th: thMsg, level });
+      if (state.logs.length > 40) state.logs.pop();
+      newLog = true;
+      renderLogs();
+    }
+
+    function openSafetyModal(title, message, onConfirm) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-message').textContent = message;
+      pendingModalAction = onConfirm;
+      const modal = document.getElementById('safety-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      shake(modal.firstElementChild.querySelector('.bg-amber-100'));
+      $('modal-cancel-btn').focus();
+    }
+
+    function closeSafetyModal() {
+      const modal = document.getElementById('safety-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      pendingModalAction = null;
+    }
+
+    function setBadge(id, text, tone) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      const classes = { ok: 'bg-emerald-100 text-emerald-700', warn: 'bg-amber-100 text-amber-800', bad: 'bg-red-100 text-red-700', info: 'bg-sky-100 text-sky-700', neutral: 'bg-slate-100 text-slate-600' };
+      el.className = el.className.replace(/bg-\S+ text-\S+/g, '').trim();
+      el.classList.add(...(classes[tone] || classes.neutral).split(' '));
+      if (id.startsWith('badge-')) alertCard(el, tone);
+      const mini = $(id.replace('badge-', 'mini-'));
+      if (mini && mini !== el) mini.dataset.tone = tone;
+    }
+
+    // ==================== LANGUAGE SWITCH ====================
+    function applyLanguage(lang) {
+      state.lang = lang;
+      try { localStorage.setItem('smart_agri_lang', lang); } catch (_) {}
+      document.documentElement.lang = lang;
+      const d = t();
+      document.title = d.pageTitle;
+
+      // Toggle buttons style
+      const btnTh = document.getElementById('lang-btn-th');
+      const btnEn = document.getElementById('lang-btn-en');
+      [[btnTh, 'th'], [btnEn, 'en']].forEach(([btn, code]) => {
+        btn.className = 'lang-btn w-[2.1rem] py-1 rounded-lg text-[11px] sm:text-xs font-semibold ' + (lang === code ? 'text-agri-700' : 'text-slate-600');
+        btn.setAttribute('aria-pressed', String(lang === code));
+      });
+
+      // Static data-i18n labels
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (typeof d[key] === 'string') el.textContent = d[key];
+      });
+
+      // Scenario select options
+      const scSel = document.getElementById('scenario-select');
+      Array.from(scSel.options).forEach(opt => {
+        if (d.scenarios[opt.value]) opt.textContent = d.scenarios[opt.value];
+      });
+
+      // Timer select options
+      const tmSel = document.getElementById('manual-timer-select');
+      Array.from(tmSel.options).forEach((opt, i) => {
+        if (d.timerOptions[i]) opt.textContent = d.timerOptions[i];
+      });
+
+      // Guide & System Flow rich HTML
+      document.getElementById('guide-content-wrapper').innerHTML = d.guideHtml;
+      renderFlow();
+
+      renderHardwareTable();
+      renderLogs();
+      renderAll();
+      lucide.createIcons();
+    }
+
+    // ==================== AI RECOMMENDATIONS ====================
+    function getRecommendations() {
+      const s = state.sensor;
+      const th = state.lang === 'th';
+      const recs = [];
+
+      if (s.moisture < 30) {
+        recs.push({
+          level: 'warn',
+          title: th ? 'ดินแห้งขาดน้ำ (< 30%)' : 'Dry Soil (< 30%)',
+          body: th
+            ? 'ความชื้นต่ำเกินไป ควรเปิดปั๊มน้ำ DC 12V และ Solenoid Valve เพื่อรดน้ำจนกลับมาช่วง 40–70%'
+            : 'Moisture is too low. Turn on the 12V DC water pump and solenoid valve to raise moisture back to 40–70%.'
+        });
+      } else if (s.moisture > 80) {
+        recs.push({
+          level: 'info',
+          title: th ? 'ดินเปียกเกินไป (> 80%)' : 'Waterlogged Soil (> 80%)',
+          body: th
+            ? 'น้ำมากเกินไปเสี่ยงรากขาดอากาศหายใจ ควรงดรดน้ำและตรวจการระบายน้ำ'
+            : 'Excess water risks suffocating roots. Pause watering and check drainage.'
+        });
+      } else {
+        recs.push({
+          level: 'ok',
+          title: th ? 'ความชื้นดินเหมาะสม (40–70%)' : 'Optimal Moisture (40–70%)',
+          body: th
+            ? 'ระดับน้ำในดินอยู่ในเกณฑ์ดี ไม่จำเป็นต้องรดน้ำเพิ่มเติมในตอนนี้'
+            : 'Soil water content is in the ideal range. No additional irrigation is needed right now.'
+        });
+      }
+
+      if (s.ph < 5.5) {
+        recs.push({
+          level: 'bad',
+          title: th ? 'ดินเป็นกรด (pH < 5.5)' : 'Acidic Soil (pH < 5.5)',
+          body: th
+            ? 'เสี่ยงแร่ธาตุเป็นพิษต่อราก ควรใส่ปูนขาวหรือโดโลไมต์เพื่อปรับเข้าหา pH 7 และงดใส่ปุ๋ยในช่วงที่ใส่ปูนขาว/โดโลไมต์'
+            : 'Dissolved minerals may become toxic to roots. Apply lime or dolomite to adjust toward pH 7, and avoid adding fertilizer at the same time.'
+        });
+      } else if (s.ph > 7.5) {
+        recs.push({
+          level: 'warn',
+          title: th ? 'ดินเป็นด่าง (pH > 7.5)' : 'Alkaline Soil (pH > 7.5)',
+          body: th
+            ? 'พืชอาจขาดเหล็ก (Fe), สังกะสี (Zn) และฟอสฟอรัส ทำให้ใบเหลือง ควรเสริมจุลธาตุและปรับปรุงดินด้วยอินทรียวัตถุ'
+            : 'Plants may lack iron (Fe), zinc (Zn), and phosphorus, causing yellowing leaves. Supplement micronutrients and add organic matter.'
+        });
+      } else {
+        recs.push({
+          level: 'ok',
+          title: th ? 'ค่า pH อยู่ในช่วงดีที่สุด (5.5–6.8)' : 'Ideal Soil pH (5.5–6.8)',
+          body: th
+            ? 'รากพืชสามารถละลายและดูดซึมธาตุอาหารได้อย่างมีประสิทธิภาพ'
+            : 'Roots can dissolve and absorb nutrients efficiently.'
+        });
+      }
+
+      if (s.ec < 0.2) {
+        recs.push({
+          level: 'warn',
+          title: th ? 'ดินจืด ปุ๋ยน้อย (EC < 0.2 mS/cm)' : 'Low Nutrients (EC < 0.2 mS/cm)',
+          body: th
+            ? 'ความเข้มข้นแร่ธาตุต่ำมาก ควรเติมปุ๋ยน้ำเพื่อเพิ่มธาตุอาหาร (หาก pH ไม่ต่ำกว่า 5.5)'
+            : 'Mineral salt concentration is very low. Consider dosing liquid fertilizer (as long as pH is not below 5.5).'
+        });
+      } else if (s.ec > 2.0) {
+        recs.push({
+          level: 'bad',
+          title: th ? 'ปุ๋ยเค็ม / EC สูงเกินไป (> 2.0 mS/cm)' : 'Fertilizer Burn / High EC (> 2.0 mS/cm)',
+          body: th
+            ? 'เสี่ยงรากไหม้ ขอบใบไหม้แห้ง ต้นเหี่ยวทั้งที่ดินชุ่ม วิธีแก้: หยุดใส่ปุ๋ย ล้างด้วยน้ำสะอาด ตัดหน้าดินออก (ไม่ใส่ปูนขาว) และใช้อินทรียวัตถุหรือยิปซัม'
+            : 'Risk of root burn, scorched leaf edges, and wilting despite moist soil. Remedy: stop fertilizing, flush with clean water, skim topsoil (do not apply lime), and use organic matter or gypsum.'
+        });
+      } else {
+        recs.push({
+          level: 'ok',
+          title: th ? 'ค่า EC เหมาะสม (0.4–1.2 mS/cm)' : 'Optimal EC (0.4–1.2 mS/cm)',
+          body: th
+            ? 'ปริมาณเกลือแร่และปุ๋ยละลายน้ำอยู่ในระดับปลอดภัยต่อรากพืช'
+            : 'Dissolved salts and fertilizer levels are safe for plant roots.'
+        });
+      }
+
+      const lowNpk = [];
+      if (s.n < 20) lowNpk.push(th ? 'N (ไนโตรเจนต่ำ ใบอาจเหลือง)' : 'N (low nitrogen, leaves may yellow)');
+      if (s.p < 15) lowNpk.push(th ? 'P (ฟอสฟอรัสต่ำ ควรบำรุงราก/ดอก)' : 'P (low phosphorus, boost roots/blooms)');
+      if (s.k < 80) lowNpk.push(th ? 'K (โพแทสเซียมต่ำ ลดความหวานและทนโรค)' : 'K (low potassium, lower sweetness/resilience)');
+      if (lowNpk.length > 0) {
+        recs.push({
+          level: 'warn',
+          title: th ? 'ธาตุอาหาร NPK บางตัวต่ำกว่าเกณฑ์' : 'NPK Nutrient Deficit',
+          body: th ? `พบค่าต่ำ: ${lowNpk.join(', ')} ควรเสริมปุ๋ยสูตรที่เหมาะสม` : `Below target: ${lowNpk.join(', ')}. Supplement with a balanced fertilizer formula.`
+        });
+      } else {
+        recs.push({
+          level: 'ok',
+          title: th ? 'ธาตุอาหาร NPK สมดุล' : 'Balanced NPK Levels',
+          body: th ? `N=${Math.round(s.n)}, P=${Math.round(s.p)}, K=${Math.round(s.k)} ppm อยู่ในช่วงเหมาะสมทั้งหมด` : `N=${Math.round(s.n)}, P=${Math.round(s.p)}, K=${Math.round(s.k)} ppm are all within optimal thresholds.`
+        });
+      }
+
+      return recs;
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+    function renderAll() {
+      const s = state.sensor;
+      const d = t();
+      document.getElementById('last-updated-time').textContent = nowTimeStr();
+
+      // Moisture KPI
+      setNumber('val-moisture', s.moisture);
+      document.getElementById('bar-moisture').style.width = `${Math.min(100, Math.max(0, s.moisture))}%`;
+      if (s.moisture < 30) {
+        setBadge('badge-moisture', d.bDry, 'warn');
+        document.getElementById('bar-moisture').className = 'h-full bg-amber-500 rounded-full';
+      } else if (s.moisture > 80) {
+        setBadge('badge-moisture', d.bWet, 'info');
+        document.getElementById('bar-moisture').className = 'h-full bg-indigo-500 rounded-full';
+      } else {
+        setBadge('badge-moisture', d.bOptimal, 'ok');
+        document.getElementById('bar-moisture').className = 'h-full bg-sky-500 rounded-full';
+      }
+
+      // pH KPI
+      setNumber('val-ph', s.ph, 1);
+      const phPct = Math.min(100, Math.max(0, (s.ph / 14) * 100));
+      document.getElementById('marker-ph').style.left = `${phPct}%`;
+      if (s.ph < 5.5) setBadge('badge-ph', d.bAcidic, 'bad');
+      else if (s.ph > 7.5) setBadge('badge-ph', d.bAlkaline, 'warn');
+      else setBadge('badge-ph', d.bIdeal, 'ok');
+
+      // EC KPI
+      setNumber('val-ec', s.ec, 2);
+      setNumber('val-ec-us', s.ec * 1000);
+      if (s.ec < 0.2) setBadge('badge-ec', d.bLow, 'warn');
+      else if (s.ec > 2.0) setBadge('badge-ec', d.bEcHigh, 'bad');
+      else if (s.ec >= 0.4 && s.ec <= 1.2) setBadge('badge-ec', d.bInRange, 'ok');
+      else setBadge('badge-ec', d.bMonitor, 'info');
+
+      // Temp KPI
+      setNumber('val-temp', s.temp, 1);
+      document.getElementById('hero-temp').textContent = `${s.temp.toFixed(1)}°C`;
+      document.getElementById('bar-temp').style.width = `${Math.min(100, Math.max(0, (s.temp / 50) * 100))}%`;
+      if (s.temp > 34) setBadge('badge-temp', d.bWarm, 'warn');
+      else setBadge('badge-temp', d.bNormal, 'ok');
+
+      // NPK
+      setNumber('val-n', s.n);
+      setNumber('val-p', s.p);
+      setNumber('val-k', s.k);
+      setBadge('badge-n', s.n < 20 ? d.bLow : s.n > 50 ? d.bHigh : d.bInRange, s.n < 20 ? 'warn' : s.n > 50 ? 'info' : 'ok');
+      setBadge('badge-p', s.p < 15 ? d.bLow : s.p > 30 ? d.bHigh : d.bInRange, s.p < 15 ? 'warn' : s.p > 30 ? 'info' : 'ok');
+      setBadge('badge-k', s.k < 80 ? d.bLow : s.k > 150 ? d.bHigh : d.bInRange, s.k < 80 ? 'warn' : s.k > 150 ? 'info' : 'ok');
+
+      // Hero banner
+      const hasCritical = s.ec > 2.0 || s.ph < 5.5;
+      const isDry = s.moisture < state.thresholds.low;
+      if (state.devices.pump) {
+        document.getElementById('hero-status-pill').textContent = d.heroRunPill;
+        document.getElementById('hero-headline').textContent = d.heroRunHead;
+        document.getElementById('hero-ai-brief').textContent = d.heroRunBrief(Math.round(s.moisture), state.thresholds.high);
+      } else if (hasCritical) {
+        document.getElementById('hero-status-pill').textContent = d.heroCritPill;
+        document.getElementById('hero-headline').textContent = s.ec > 2.0 ? d.heroCritEcHead : d.heroCritPhHead;
+        document.getElementById('hero-ai-brief').textContent = s.ec > 2.0 ? d.heroCritEcBrief : d.heroCritPhBrief;
+      } else if (isDry) {
+        document.getElementById('hero-status-pill').textContent = d.heroDryPill;
+        document.getElementById('hero-headline').textContent = d.heroDryHead;
+        document.getElementById('hero-ai-brief').textContent = d.heroDryBrief(Math.round(s.moisture), state.thresholds.low);
+      } else {
+        document.getElementById('hero-status-pill').textContent = d.heroOkPill;
+        document.getElementById('hero-headline').textContent = d.heroOkHead;
+        document.getElementById('hero-ai-brief').textContent = d.heroOkBrief;
+      }
+
+      // Devices UI
+      const pumpOn = state.devices.pump;
+      document.body.dataset.pump = pumpOn ? 'on' : 'off';
+      document.body.dataset.fert = state.devices.fert ? 'on' : 'off';
+
+      // Sticky mini-status bar
+      $('mini-moisture').textContent = `${d.miniMoisture} ${Math.round(s.moisture)}%`;
+      $('mini-ph').textContent = `pH ${s.ph.toFixed(1)}`;
+      $('mini-ec').textContent = `EC ${s.ec.toFixed(2)}`;
+      $('mini-temp').textContent = `${s.temp.toFixed(1)}°C`;
+      $('mini-pump').textContent = `${d.miniPump} ${pumpOn ? formatMMSS(state.pumpElapsedSec) : d.stOff}`;
+      $('mini-pump').dataset.tone = pumpOn ? 'info' : 'neutral';
+
+      document.getElementById('pump-pulse').classList.toggle('hidden', !pumpOn);
+      document.getElementById('big-water-text').textContent = pumpOn ? d.bigStop : d.bigStart;
+      document.getElementById('big-water-sub').textContent = pumpOn ? d.bigSubRun : d.bigSubIdle;
+      document.getElementById('big-water-btn').className = pumpOn
+        ? 'relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-sky-500 text-white hover:bg-sky-600 shadow-lg flex flex-col items-center justify-center gap-1 border-4 border-sky-200'
+        : 'relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white text-agri-800 hover:bg-sky-50 shadow-lg flex flex-col items-center justify-center gap-1 border-4 border-emerald-200/70';
+      // Lucide swaps <i> for <svg>, whose className is read-only, so use classList
+      const waterIcon = $('big-water-icon');
+      waterIcon.classList.toggle('text-white', pumpOn);
+      waterIcon.classList.toggle('text-sky-600', !pumpOn);
+
+      document.getElementById('header-water-label').textContent = pumpOn ? d.headerStop : d.headerWater;
+      document.getElementById('header-water-btn').className = pumpOn
+        ? 'px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-sm whitespace-nowrap'
+        : 'px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-sm whitespace-nowrap';
+
+      setBadge('stat-pump', pumpOn ? d.stRunning : d.stOff, pumpOn ? 'info' : 'neutral');
+      setBadge('stat-valve', state.devices.valve ? d.stOpen : d.stOff, state.devices.valve ? 'info' : 'neutral');
+      setBadge('stat-fert', state.devices.fert ? d.stDosing : d.stOff, state.devices.fert ? 'warn' : 'neutral');
+
+      setBadge('ctrl-badge-pump', pumpOn ? d.stOn : d.stOff, pumpOn ? 'info' : 'neutral');
+      setBadge('ctrl-badge-valve', state.devices.valve ? d.stOpen : d.stOff, state.devices.valve ? 'info' : 'neutral');
+      setBadge('ctrl-badge-fert', state.devices.fert ? d.stOn : d.stOff, state.devices.fert ? 'warn' : 'neutral');
+
+      document.getElementById('ctrl-label-pump').textContent = pumpOn ? d.ctrlPumpOff : d.ctrlPumpOn;
+      document.getElementById('ctrl-toggle-pump').className = pumpOn
+        ? 'w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-sm font-semibold transition'
+        : 'w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition';
+
+      document.getElementById('ctrl-label-valve').textContent = state.devices.valve ? d.ctrlValveClose : d.ctrlValveOpen;
+      document.getElementById('ctrl-toggle-valve').className = state.devices.valve
+        ? 'w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-sm font-semibold transition'
+        : 'w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition';
+
+      document.getElementById('ctrl-label-fert').textContent = state.devices.fert ? d.ctrlFertOff : d.ctrlFertOn;
+      document.getElementById('ctrl-toggle-fert').className = state.devices.fert
+        ? 'w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-sm font-semibold transition'
+        : 'w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold transition';
+
+      // Auto mode labels
+      document.getElementById('hero-mode-label').textContent = state.autoMode ? d.modeAuto : d.modeManual;
+      document.getElementById('quick-auto-text').textContent = state.autoMode ? d.autoOn : d.autoOff;
+      const sw = document.getElementById('ctrl-auto-switch');
+      const knob = document.getElementById('ctrl-auto-knob');
+      sw.setAttribute('aria-checked', String(state.autoMode));
+      sw.className = state.autoMode
+        ? 'relative inline-flex h-7 w-12 items-center rounded-full bg-agri-600 transition shrink-0'
+        : 'relative inline-flex h-7 w-12 items-center rounded-full bg-slate-300 transition shrink-0';
+      knob.className = state.autoMode
+        ? 'inline-block h-5 w-5 transform rounded-full bg-white shadow transition translate-x-6'
+        : 'inline-block h-5 w-5 transform rounded-full bg-white shadow transition translate-x-1';
+
+      document.getElementById('hero-pump-timer').textContent = formatMMSS(state.pumpElapsedSec);
+      document.getElementById('timed-water-status').textContent = state.timedRemainingSec > 0
+        ? `${d.remainingTimer}: ${formatMMSS(state.timedRemainingSec)}`
+        : d.noActiveTimer;
+
+      // Sync manual sliders
+      document.getElementById('sim-moisture').value = Math.round(s.moisture);
+      document.getElementById('sim-lbl-moisture').textContent = Math.round(s.moisture);
+      document.getElementById('sim-ph').value = s.ph.toFixed(1);
+      document.getElementById('sim-lbl-ph').textContent = s.ph.toFixed(1);
+      document.getElementById('sim-ec').value = s.ec.toFixed(2);
+      document.getElementById('sim-lbl-ec').textContent = s.ec.toFixed(2);
+      document.getElementById('sim-n').value = Math.round(s.n);
+      document.getElementById('sim-lbl-n').textContent = Math.round(s.n);
+      document.getElementById('sim-p').value = Math.round(s.p);
+      document.getElementById('sim-lbl-p').textContent = Math.round(s.p);
+      document.getElementById('sim-k').value = Math.round(s.k);
+      document.getElementById('sim-lbl-k').textContent = Math.round(s.k);
+
+      // AI recommendations
+      const recs = getRecommendations();
+      const recList = $('ai-recommendations-list');
+      const recKey = state.lang + recs.map(r => r.title).join('|');
+      if (recList.dataset.key === recKey) {
+        // Same advice as last time: refresh the text without replaying the animation
+        recs.forEach((r, i) => { recList.children[i].querySelector('p').textContent = r.body; });
+      } else {
+        recList.dataset.key = recKey;
+        recList.innerHTML = recs.map((r, i) => {
+          const bg = r.level === 'bad' ? 'bg-red-50 border-red-200' : r.level === 'warn' ? 'bg-amber-50 border-amber-200' : r.level === 'info' ? 'bg-sky-50 border-sky-200' : 'bg-emerald-50 border-emerald-200';
+          const titleColor = r.level === 'bad' ? 'text-red-800' : r.level === 'warn' ? 'text-amber-900' : r.level === 'info' ? 'text-sky-900' : 'text-emerald-900';
+          return `<div class="lift reveal in p-3.5 rounded-xl border ${bg}" style="--delay:${i * 70}ms"><h4 class="text-xs font-bold ${titleColor}">${r.title}</h4><p class="text-xs text-slate-700 mt-1 leading-relaxed">${r.body}</p></div>`;
+        }).join('');
+        recList.querySelectorAll('.reveal').forEach(el => el.addEventListener('animationend', () => el.classList.remove('reveal', 'in'), { once: true }));
+      }
+
+      updateCharts();
+    }
+
+    function renderLogs() {
+      const container = document.getElementById('activity-log');
+      if (state.logs.length === 0) {
+        container.innerHTML = `<div class="empty text-center py-10">
+          <svg viewBox="0 0 64 64" class="w-20 h-20 mx-auto" fill="none" aria-hidden="true">
+            <ellipse cx="32" cy="52" rx="20" ry="5" fill="#dff2e5"/>
+            <g class="plant"><path d="M32 50V28" stroke="#16803d" stroke-width="3" stroke-linecap="round"/>
+              <path class="leaf leaf-l" d="M32 34C20 34 15 27 15 18c11 0 17 6 17 16Z" fill="#22a055"/>
+              <path class="leaf leaf-r" d="M32 29c0-10 6-15 16-15 0 10-6 15-16 15Z" fill="#16803d"/></g>
+          </svg>
+          <p class="mt-2 font-semibold text-slate-600">${t().noLogs}</p><p class="mt-1 text-slate-500">${t().noLogsHint}</p></div>`;
+        return;
+      }
+      container.innerHTML = state.logs.map((l, i) => {
+        const dot = l.level === 'danger' ? 'bg-red-500' : l.level === 'warn' ? 'bg-amber-500' : l.level === 'success' ? 'bg-emerald-500' : 'bg-sky-500';
+        const msg = escapeHtml(state.lang === 'th' ? l.th : l.en);
+        return `<div class="${newLog && i === 0 ? 'log-new ' : ''}flex items-start gap-2.5 p-2 rounded-lg bg-slate-50 border border-slate-100"><span class="w-2 h-2 rounded-full ${dot} mt-1.5 shrink-0"></span><div class="min-w-0 flex-1"><p class="text-slate-700 leading-snug">${msg}</p><span class="text-[10px] text-slate-400">${l.time}</span></div></div>`;
+      }).join('');
+      newLog = false;
+    }
+
+    function renderHardwareTable() {
+      document.getElementById('hardware-table-body').innerHTML = t().hardware.map(item => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="py-2.5 px-3 text-slate-400 font-medium">${item.no}</td>
+          <td class="py-2.5 px-3 font-semibold text-slate-800">${item.name}</td>
+          <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">${item.qty}</td>
+          <td class="py-2.5 px-3 text-slate-600">${item.role}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ==================== CHARTS ====================
+    function initCharts() {
+      const d = t();
+      moistureChart = new Chart(document.getElementById('moistureChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: state.history.labels,
+          datasets: [
+            { label: d.chart1DsMoisture, data: state.history.moisture, borderColor: '#0284c7', backgroundColor: 'rgba(2, 132, 199, 0.12)', fill: true, tension: 0.35, yAxisID: 'y' },
+            { label: d.chart1DsTemp, data: state.history.temp, borderColor: '#ea580c', backgroundColor: 'transparent', borderDash: [4, 4], tension: 0.35, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 600 },
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            y: { min: 0, max: 100, title: { display: true, text: d.chart1YMoisture } },
+            y1: { position: 'right', min: 10, max: 45, grid: { drawOnChartArea: false }, title: { display: true, text: '°C' } }
+          }
+        }
+      });
+
+      npkChart = new Chart(document.getElementById('npkChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ['N (20–50)', 'P (15–30)', 'K (80–150)'],
+          datasets: [
+            { label: d.chart2DsCur, data: [state.sensor.n, state.sensor.p, state.sensor.k], backgroundColor: ['#16803d', '#0284c7', '#d97706'], borderRadius: 8 },
+            { label: d.chart2DsMid, data: [35, 22.5, 115], backgroundColor: 'rgba(148, 163, 184, 0.35)', borderRadius: 8 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 600 },
+          scales: { y: { beginAtZero: true, title: { display: true, text: 'ppm (mg/kg)' } } }
+        }
+      });
+    }
+
+    function updateCharts() {
+      const d = t();
+      if (moistureChart) {
+        moistureChart.data.labels = state.history.labels;
+        moistureChart.data.datasets[0].label = d.chart1DsMoisture;
+        moistureChart.data.datasets[0].data = state.history.moisture;
+        moistureChart.data.datasets[1].label = d.chart1DsTemp;
+        moistureChart.data.datasets[1].data = state.history.temp;
+        moistureChart.options.scales.y.title.text = d.chart1YMoisture;
+        moistureChart.update(REDUCED ? 'none' : undefined);
+      }
+      if (npkChart) {
+        npkChart.data.datasets[0].label = d.chart2DsCur;
+        npkChart.data.datasets[0].data = [state.sensor.n, state.sensor.p, state.sensor.k];
+        npkChart.data.datasets[1].label = d.chart2DsMid;
+        npkChart.update(REDUCED ? 'none' : undefined);
+      }
+    }
+
+    // ==================== ACTIONS ====================
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        const active = b.dataset.tab === tabId;
+        b.classList.toggle('tab-active', active);
+        b.classList.toggle('text-slate-600', !active);
+      });
+      document.querySelectorAll('.mob-nav-btn').forEach(b => {
+        const active = b.dataset.tab === tabId;
+        b.classList.toggle('text-agri-700', active);
+        b.classList.toggle('font-semibold', active);
+        b.classList.toggle('text-slate-500', !active);
+        b.classList.toggle('font-medium', !active);
+      });
+      window.scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' });
+      renderAll();
+      updateMiniBar();
+    }
+
+    function setPump(on, srcEn = 'User', srcTh = 'ผู้ใช้') {
+      if (state.devices.pump === on) return;
+      state.devices.pump = on;
+      if (on) {
+        state.devices.valve = true;
+        state.pumpElapsedSec = 0;
+        addLog(`${srcEn}: Turned ON 12V DC water pump & solenoid valve`, `${srcTh}: เปิดปั๊มน้ำ DC 12V และ Solenoid Valve`, 'success');
+        showToast(state.lang === 'th' ? 'เปิดปั๊มน้ำ DC 12V เรียบร้อย' : '12V DC water pump turned ON', 'success');
+      } else {
+        state.timedRemainingSec = 0;
+        addLog(`${srcEn}: Turned OFF 12V DC water pump`, `${srcTh}: ปิดปั๊มน้ำ DC 12V`, 'info');
+        showToast(state.lang === 'th' ? 'ปิดปั๊มน้ำแล้ว' : 'Water pump turned OFF', 'info');
+      }
+      renderAll();
+    }
+
+    function toggleFert() {
+      const d = t();
+      if (state.devices.fert) {
+        state.devices.fert = false;
+        addLog('User: Stopped liquid fertilizer tank', 'ผู้ใช้: ปิดถังจ่ายปุ๋ยน้ำ', 'info');
+        showToast(state.lang === 'th' ? 'ปิดระบบจ่ายปุ๋ยน้ำแล้ว' : 'Fertilizer dosing stopped', 'info');
+        renderAll();
+        return;
+      }
+      if (state.sensor.ec > 2.0) {
+        openSafetyModal(d.modalEcTitle, d.modalEcMsg, () => {
+          state.devices.fert = true;
+          addLog('User: Overrode warning and started fertilizer dosing at high EC', 'ผู้ใช้: ฝืนเปิดจ่ายปุ๋ยทั้งที่ EC สูง', 'danger');
+          showToast(state.lang === 'th' ? 'เปิดจ่ายปุ๋ยน้ำ (โปรดเฝ้าระวัง EC)' : 'Fertilizer dosing started (monitor EC closely)', 'warning');
+          renderAll();
+        });
+        return;
+      }
+      if (state.sensor.ph < 5.5) {
+        openSafetyModal(d.modalPhTitle, d.modalPhMsg, () => {
+          state.devices.fert = true;
+          addLog('User: Confirmed fertilizer dosing while pH is low', 'ผู้ใช้: ยืนยันเปิดจ่ายปุ๋ยขณะ pH ต่ำ', 'warn');
+          showToast(state.lang === 'th' ? 'เปิดจ่ายปุ๋ยน้ำแล้ว' : 'Fertilizer dosing started', 'warning');
+          renderAll();
+        });
+        return;
+      }
+      state.devices.fert = true;
+      addLog('User: Started liquid fertilizer dosing', 'ผู้ใช้: เปิดถังจ่ายปุ๋ยน้ำ', 'warn');
+      showToast(state.lang === 'th' ? 'เปิดจ่ายปุ๋ยน้ำแล้ว' : 'Fertilizer dosing started', 'success');
+      renderAll();
+    }
+
+    function emergencyStop() {
+      state.devices.pump = false;
+      state.devices.valve = false;
+      state.devices.fert = false;
+      state.timedRemainingSec = 0;
+      state.autoMode = false;
+      addLog('Emergency Stop: All devices turned OFF and Auto Mode disabled', 'กดปุ่มหยุดฉุกเฉิน: ปิดอุปกรณ์ทั้งหมดและปิด Auto Mode', 'danger');
+      showToast(state.lang === 'th' ? 'หยุดอุปกรณ์ทั้งหมดฉุกเฉินเรียบร้อย' : 'All devices stopped immediately', 'danger');
+      renderAll();
+    }
+
+    function pushHistoryPoint() {
+      state.history.labels.push(nowTimeStr().slice(0, 5));
+      state.history.moisture.push(Number(state.sensor.moisture.toFixed(1)));
+      state.history.temp.push(Number(state.sensor.temp.toFixed(1)));
+      if (state.history.labels.length > 10) {
+        state.history.labels.shift();
+        state.history.moisture.shift();
+        state.history.temp.shift();
+      }
+    }
+
+    // ==================== SIMULATION LOOP ====================
+    function startSimulationLoop() {
+      if (tickInterval) clearInterval(tickInterval);
+      let tickCount = 0;
+      tickInterval = setInterval(() => {
+        tickCount++;
+        let changed = false;
+
+        if (state.devices.pump) {
+          state.pumpElapsedSec++;
+          state.sensor.moisture = Math.min(95, state.sensor.moisture + 1.2);
+          if (state.sensor.ec > 0.25) state.sensor.ec = Math.max(0.25, state.sensor.ec - 0.01);
+          changed = true;
+
+          if (state.timedRemainingSec > 0) {
+            state.timedRemainingSec--;
+            if (state.timedRemainingSec === 0) setPump(false, 'Timer', 'ระบบตั้งเวลา');
+          } else if (state.autoMode && state.sensor.moisture >= state.thresholds.high) {
+            setPump(false, `Auto Mode (moisture reached ${state.thresholds.high}%)`, `Auto Mode (ความชื้นถึง ${state.thresholds.high}%)`);
+          }
+        } else if (state.autoMode && state.sensor.moisture < state.thresholds.low) {
+          setPump(true, `Auto Mode (moisture below ${state.thresholds.low}%)`, `Auto Mode (ความชื้นต่ำกว่า ${state.thresholds.low}%)`);
+        }
+
+        if (state.devices.fert) {
+          state.sensor.ec = Math.min(3.5, state.sensor.ec + 0.03);
+          state.sensor.n = Math.min(100, state.sensor.n + 0.8);
+          changed = true;
+        }
+
+        if (tickCount % 5 === 0 && changed) pushHistoryPoint();
+        if (changed) renderAll();
+      }, 1000);
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    function bindEvents() {
+      bindRipple();
+      $('system-flow-wrapper').addEventListener('click', onFlowClick);
+      window.addEventListener('scroll', updateMiniBar, { passive: true });
+      window.addEventListener('resize', updateMiniBar);
+
+      document.getElementById('lang-btn-th').addEventListener('click', () => {
+        applyLanguage('th');
+        showToast('เปลี่ยนภาษาเป็นภาษาไทยแล้ว', 'success');
+      });
+      document.getElementById('lang-btn-en').addEventListener('click', () => {
+        applyLanguage('en');
+        showToast('Language switched to English', 'success');
+      });
+
+      document.querySelectorAll('.nav-btn, .mob-nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+      document.querySelectorAll('.goto-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.goto));
+      });
+
+      const handleWaterToggle = () => setPump(!state.devices.pump, 'User', 'ผู้ใช้');
+      document.getElementById('big-water-btn').addEventListener('click', handleWaterToggle);
+      document.getElementById('header-water-btn').addEventListener('click', handleWaterToggle);
+      document.getElementById('ctrl-toggle-pump').addEventListener('click', handleWaterToggle);
+
+      document.getElementById('ctrl-toggle-valve').addEventListener('click', () => {
+        state.devices.valve = !state.devices.valve;
+        addLog(`User: ${state.devices.valve ? 'Opened' : 'Closed'} Solenoid Valve`, `ผู้ใช้: ${state.devices.valve ? 'เปิด' : 'ปิด'} Solenoid Valve`, 'info');
+        showToast(state.lang === 'th' ? `${state.devices.valve ? 'เปิด' : 'ปิด'}วาล์วน้ำแล้ว` : `Solenoid valve ${state.devices.valve ? 'opened' : 'closed'}`, 'info');
+        renderAll();
+      });
+
+      document.getElementById('ctrl-toggle-fert').addEventListener('click', toggleFert);
+      document.getElementById('emergency-stop-btn').addEventListener('click', emergencyStop);
+
+      const toggleAuto = () => {
+        state.autoMode = !state.autoMode;
+        addLog(`User: Turned Auto Mode ${state.autoMode ? 'ON' : 'OFF'}`, `ผู้ใช้: ${state.autoMode ? 'เปิด' : 'ปิด'} โหมดอัตโนมัติ (Auto Mode)`, 'info');
+        showToast(state.lang === 'th' ? `โหมดอัตโนมัติ: ${state.autoMode ? 'เปิด' : 'ปิด'}` : `Auto Mode: ${state.autoMode ? 'ON' : 'OFF'}`, 'info');
+        renderAll();
+      };
+      document.getElementById('quick-auto-toggle').addEventListener('click', toggleAuto);
+      document.getElementById('ctrl-auto-switch').addEventListener('click', toggleAuto);
+
+      document.getElementById('thresh-low-slider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        state.thresholds.low = val;
+        document.getElementById('thresh-low-val').textContent = val;
+        if (state.thresholds.high <= val + 10) {
+          state.thresholds.high = Math.min(80, val + 15);
+          document.getElementById('thresh-high-slider').value = state.thresholds.high;
+          document.getElementById('thresh-high-val').textContent = state.thresholds.high;
+        }
+      });
+      document.getElementById('thresh-high-slider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        state.thresholds.high = Math.max(val, state.thresholds.low + 10);
+        e.target.value = state.thresholds.high;
+        document.getElementById('thresh-high-val').textContent = state.thresholds.high;
+      });
+
+      document.getElementById('start-timed-water-btn').addEventListener('click', () => {
+        const sec = Number(document.getElementById('manual-timer-select').value);
+        state.timedRemainingSec = sec;
+        setPump(true, `Timer (${sec}s)`, `ตั้งเวลารดน้ำ ${sec} วินาที`);
+      });
+
+      document.getElementById('scenario-select').addEventListener('change', (e) => {
+        const key = e.target.value;
+        const sc = scenarios[key];
+        if (!sc) return;
+        state.sensor = { ...sc };
+        pushHistoryPoint();
+        addLog(`Switched preset to: ${I18N.en.scenarios[key]}`, `เปลี่ยนสถานการณ์จำลองเป็น: ${I18N.th.scenarios[key]}`, 'info');
+        renderAll();
+      });
+
+      const bindSlider = (id, key, parseFn) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+          state.sensor[key] = parseFn(e.target.value);
+          renderAll();
+        });
+      };
+      bindSlider('sim-moisture', 'moisture', Number);
+      bindSlider('sim-ph', 'ph', parseFloat);
+      bindSlider('sim-ec', 'ec', parseFloat);
+      bindSlider('sim-n', 'n', Number);
+      bindSlider('sim-p', 'p', Number);
+      bindSlider('sim-k', 'k', Number);
+
+      holdToConfirm($('clear-log-btn'), 800, () => {
+        state.logs = [];
+        renderLogs();
+      });
+
+      document.getElementById('export-json-btn').addEventListener('click', () => {
+        const payload = { timestamp: new Date().toISOString(), sensor: state.sensor, thresholds: state.thresholds };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'soil_sensor_data.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(state.lang === 'th' ? 'ส่งออกไฟล์ soil_sensor_data.json แล้ว' : 'Exported soil_sensor_data.json', 'success');
+      });
+
+      document.getElementById('import-json-input').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            const src = data.sensor || data;
+            ['moisture', 'ph', 'ec', 'temp', 'n', 'p', 'k'].forEach(k => {
+              if (typeof src[k] === 'number' && !Number.isNaN(src[k])) state.sensor[k] = src[k];
+            });
+            pushHistoryPoint();
+            addLog(`Imported sensor snapshot from ${file.name}`, `นำเข้าข้อมูลจากไฟล์ ${file.name} สำเร็จ`, 'success');
+            showToast(state.lang === 'th' ? 'นำเข้าข้อมูลเซนเซอร์สำเร็จ' : 'Sensor data imported successfully', 'success');
+            showSkeleton(600, renderAll);
+          } catch (err) {
+            showToast(state.lang === 'th' ? 'ไฟล์ JSON ไม่ถูกต้อง' : 'Invalid JSON file', 'danger');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('modal-cancel-btn').addEventListener('click', closeSafetyModal);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSafetyModal(); });
+      holdToConfirm($('modal-confirm-btn'), 1200, () => {
+        const fn = pendingModalAction;
+        closeSafetyModal();
+        if (typeof fn === 'function') fn();
+      });
+    }
+
+    // ==================== INIT ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      initCharts();
+      bindEvents();
+      addLog('Initialized Smart Agri Control dashboard (Demo Mode)', 'เริ่มต้นแดชบอร์ด Smart Agri Control (โหมดจำลอง)', 'success');
+      applyLanguage(state.lang);
+      initReveal();
+      showSkeleton(900, renderAll);
+      startSimulationLoop();
+    });
+  </script>
+</body>
+</html>
