@@ -2182,5 +2182,45 @@
       startSimulationLoop();
     });
   </script>
+  <style>
+  [aria-label="Language switch"] { display: none !important; }
+  .action-row { flex-direction: row !important; flex-wrap: wrap; justify-content: center; max-width: 17rem; }
+  .action-row > :last-child { width: 100%; flex-direction: row !important; justify-content: center; }
+</style>
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+  const water = document.getElementById('big-water-btn').parentElement;
+  water.parentElement.classList.add('action-row');
+
+  const fert = document.createElement('button');
+  fert.id = 'big-fert-btn';
+  water.after(fert);
+  fert.addEventListener('click', toggleFert);
+
+  const baseRender = renderAll;
+  renderAll = function () {
+    baseRender();
+    const on = state.devices.fert;
+    fert.className = 'w-28 h-28 sm:w-32 sm:h-32 rounded-full shadow-lg flex flex-col items-center justify-center gap-1 border-4 border-amber-200 ' +
+      (on ? 'bg-amber-500 text-white' : 'bg-white text-amber-700');
+    if (fert.dataset.on !== String(on)) {
+      fert.dataset.on = on;
+      fert.innerHTML = '<i data-lucide="flask-conical" class="w-8 h-8"></i><span class="text-sm font-bold">' +
+        (on ? 'Stop Feed' : 'Fertilize') + '</span><span class="text-[10px]">Liquid tank</span>';
+      lucide.createIcons();
+    }
+    const head = document.getElementById('hero-headline');
+    const warn = getRecommendations().find(r => r.level !== 'ok');
+    if (!state.devices.pump && warn && head.textContent === I18N.en.heroOkHead) {
+      head.textContent = warn.title;
+      document.getElementById('hero-status-pill').textContent = 'Check your soil';
+      document.getElementById('hero-ai-brief').textContent = warn.body;
+    }
+  };
+
+  document.getElementById('scenario-select').value = 'optimal';
+  applyLanguage('en');
+});
+</script>
 </body>
 </html>
